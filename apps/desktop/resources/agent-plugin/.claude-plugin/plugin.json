@@ -1,0 +1,6 @@
+{
+  "name": "chop",
+  "version": "0.1.0",
+  "description": "What Claude Code needs to edit video inside Chop: the HyperFrames composition rules and how Chop's timeline reads them.",
+  "license": "MIT"
+}

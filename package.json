@@ -7,7 +7,11 @@
     "dev": "turbo dev",
     "lint": "turbo lint",
     "format": "turbo format",
-    "typecheck": "turbo typecheck"
+    "typecheck": "turbo typecheck",
+    "test": "turbo test",
+    "desktop": "bun run --cwd apps/desktop dev",
+    "test:e2e": "bun run --cwd apps/desktop test:e2e",
+    "desktop:package": "bun run --cwd apps/desktop package"
   },
   "devDependencies": {
     "@workspace/eslint-config": "workspace:*",
@@ -24,5 +28,11 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "trustedDependencies": [
+    "electron",
+    "esbuild",
+    "@swc/core"
+  ],
+  "license": "MIT"
 }

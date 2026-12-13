@@ -1,0 +1,50 @@
+# Packaging for the Mac app. `bun run package` makes an unsigned Chop.app in
+# dist/ for trying locally; `bun run dist` makes the DMG and zip.
+appId: app.chop.desktop
+productName: Chop
+copyright: Chop contributors. MIT licensed.
+
+directories:
+  output: dist
+  buildResources: resources/icons
+
+files:
+  - out/**
+  - package.json
+  # The Agent SDK ships a whole copy of Claude Code per platform (300 MB).
+  # Chop drives the copy the person already has installed and signed in to.
+  - "!node_modules/@anthropic-ai/claude-agent-sdk-*/**"
+
+# The agent reads its skill as ordinary files, so it ships beside the app
+# rather than inside the archive.
+extraResources:
+  - from: resources/agent-plugin
+    to: agent-plugin
+
+# The HyperFrames CLI runs as a child process on Electron's own Node, and a
+# child process can't read modules from inside the archive. Dependencies stay
+# as real files; Chop's own code is what gets archived.
+asar: true
+asarUnpack:
+  - node_modules/**
+
+mac:
+  category: public.app-category.video
+  icon: resources/icons/icon.icns
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  darkModeSupport: true
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  extendInfo:
+    NSHumanReadableCopyright: Chop contributors. MIT licensed.
+    CFBundleDocumentTypes: []
+
+dmg:
+  title: Chop ${version}
+
+# Nothing native is compiled for Chop itself.
+npmRebuild: false

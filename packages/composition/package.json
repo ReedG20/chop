@@ -1,0 +1,27 @@
+{
+  "name": "@workspace/composition",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Reads and surgically edits HyperFrames composition HTML. Pure TypeScript, no DOM.",
+  "scripts": {
+    "lint": "eslint",
+    "format": "prettier --write \"src/**/*.ts\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "parse5": "^8.1.1"
+  },
+  "devDependencies": {
+    "@workspace/eslint-config": "workspace:*",
+    "@workspace/typescript-config": "workspace:*",
+    "eslint": "^10",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "license": "MIT"
+}

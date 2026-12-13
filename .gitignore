@@ -43,3 +43,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Chop desktop
+apps/desktop/e2e/.media
+apps/desktop/e2e/.results
+*.tsbuildinfo

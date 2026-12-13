@@ -1,0 +1,329 @@
+@import "@workspace/ui/globals.css";
+@import "@fontsource-variable/geist-mono";
+
+@font-face {
+  font-family: "Allo";
+  src: url("./assets/fonts/AlloVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+@theme inline {
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --color-pigment-video: var(--clip-video);
+  --color-pigment-audio: var(--clip-audio);
+  --color-pigment-image: var(--clip-image);
+  --color-pigment-text: var(--clip-text);
+  --color-pigment-other: var(--clip-other);
+}
+
+/* Chop's type scale. It reuses Tailwind's size names so that every component,
+   including the shadcn ones, moves together when a step changes:
+
+     2xs  11.5px  ruler ticks, keyboard hints, code in tight places
+     xs   12.5px  secondary text: hints, metadata, timestamps
+     sm   13.5px  the interface: labels, buttons, menus, fields
+     base 15px    reading text: the chat, what you type
+     lg   17px    a screen's own title
+     xl   20px    the launcher's lead line
+     2xl  28px    the question an empty chat opens on
+
+   Allo reads a little light at these sizes, so each weight sits half a step
+   heavier than its name. */
+@theme {
+  --text-2xs: 0.71875rem;
+  --text-2xs--line-height: 1.4;
+  --text-xs: 0.78125rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.84375rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.15;
+  --font-weight-normal: 450;
+  --font-weight-medium: 550;
+  --font-weight-semibold: 650;
+}
+
+:root {
+  --font-sans: "Allo", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+
+  /* Clip colours are mineral pigments: indigo, malachite, ochre, madder and
+     an ink wash for everything that is not media. */
+  --clip-video: #3b5b8c;
+  --clip-audio: #3f7f6a;
+  --clip-image: #a97a22;
+  --clip-text: #8c4a6b;
+  --clip-other: #646a76;
+
+  /* Panels are filled, rounded shapes resting on the desk (`--background`).
+     The gap between two of them is what separates them; there are no rules. */
+  --panel-gap: 6px;
+  --panel-radius: 16px;
+}
+
+.dark {
+  --clip-video: #40609a;
+  --clip-audio: #3d8068;
+  --clip-image: #a67a26;
+  --clip-text: #8f4f70;
+  --clip-other: #5d626d;
+}
+
+@utility panel {
+  border-radius: var(--panel-radius);
+  background: var(--card);
+  color: var(--card-foreground);
+  overflow: hidden;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  /* Allo's roundness axis runs 0 to 100 and defaults to 50. Chop sits well
+     below that: soft enough to feel hand-made, never bubbly. */
+  font-variation-settings: "ROND" 28;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.45;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+  overscroll-behavior: none;
+}
+
+code,
+pre,
+kbd,
+.font-mono {
+  font-variation-settings: normal;
+}
+
+.selectable,
+.selectable * {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: auto;
+}
+
+.drag {
+  -webkit-app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* Thin scrollbars that stay out of the way. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--foreground) 16%, transparent);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--foreground) 30%, transparent);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-corner,
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* The mark Chop shows while it works: a small seal that presses and lifts. */
+@keyframes seal-press {
+  0%,
+  100% {
+    transform: scale(1) rotate(-3deg);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.78) rotate(-3deg);
+    opacity: 0.55;
+  }
+}
+.seal-working {
+  animation: seal-press 1.4s ease-in-out infinite;
+}
+
+.clip-hatch {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    rgb(0 0 0 / 0.16) 6px 12px
+  );
+}
+
+/* Markdown written by the assistant. */
+.prose-chat {
+  font-size: var(--text-base);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.prose-chat > :first-child {
+  margin-top: 0;
+}
+.prose-chat > :last-child {
+  margin-bottom: 0;
+}
+.prose-chat p,
+.prose-chat ul,
+.prose-chat ol,
+.prose-chat pre,
+.prose-chat blockquote,
+.prose-chat table {
+  margin: 0.6em 0;
+}
+.prose-chat h1,
+.prose-chat h2,
+.prose-chat h3,
+.prose-chat h4 {
+  margin: 1em 0 0.4em;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+}
+.prose-chat h1 {
+  font-size: 1.2em;
+}
+.prose-chat h2 {
+  font-size: 1.1em;
+}
+.prose-chat h3,
+.prose-chat h4 {
+  font-size: 1em;
+}
+.prose-chat ul {
+  list-style: disc;
+  padding-left: 1.3em;
+}
+.prose-chat ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+}
+.prose-chat li {
+  margin: 0.2em 0;
+}
+.prose-chat a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in oklch, currentColor 40%, transparent);
+  cursor: pointer;
+}
+.prose-chat strong {
+  font-weight: var(--font-weight-semibold);
+}
+.prose-chat code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: var(--muted);
+}
+.prose-chat pre {
+  padding: 0.7em 0.85em;
+  border-radius: 8px;
+  background: var(--muted);
+  overflow-x: auto;
+}
+.prose-chat pre code {
+  padding: 0;
+  background: none;
+  font-size: 0.85em;
+  line-height: 1.5;
+}
+.prose-chat blockquote {
+  padding: 0.5em 0.9em;
+  border-radius: 10px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.prose-chat table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+.prose-chat th,
+.prose-chat td {
+  padding: 0.35em 0.8em;
+  text-align: left;
+}
+.prose-chat th {
+  font-weight: var(--font-weight-medium);
+  color: var(--muted-foreground);
+}
+.prose-chat tbody tr:nth-child(odd) td {
+  background: var(--muted);
+}
+.prose-chat td:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.prose-chat td:last-child {
+  border-radius: 0 8px 8px 0;
+}
+.prose-chat hr {
+  height: 2px;
+  margin: 1.1em 0;
+  border: 0;
+  border-radius: 2px;
+  background: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The timeline's zoom control: a soft track with a solid thumb. */
+.zoom-slider {
+  height: 16px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+}
+.zoom-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--foreground) 14%, transparent);
+}
+.zoom-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 999px;
+  background: var(--foreground);
+}
+.zoom-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px color-mix(in oklch, var(--ring) 40%, transparent);
+}

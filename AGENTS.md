@@ -1,3 +1,168 @@
+# Chop
+
+An agentic video editor for the Mac. README.md explains the product and the layout;
+this file is what to know before changing the code.
+
+## Ground rules
+
+- `index.html` in a project folder is the only source of truth. Nothing about a
+  clip may live anywhere else (no sidecar project file, no state in the renderer
+  that the file can't reproduce).
+- Edits to it go through `packages/composition` (`applyOps`), which rewrites the
+  exact attribute bytes and nothing around them. Never re-serialise the document.
+- The agent, the timeline and an outside text editor all change the same file.
+  `ProjectSession` (apps/desktop/src/main/project/session.ts) watches it, parses
+  it and owns undo, which is a stack of whole-file snapshots. An agent turn is
+  one undo step.
+- The renderer talks to the main process only through the typed channels in
+  `apps/desktop/src/shared/ipc.ts`. Add a channel there first; the preload
+  allow-list and both sides are typed from it.
+- The preview runs code the agent wrote, so it is a cross-origin iframe served by
+  `previewServer.ts` on loopback, behind a per-project token. Keep it that way.
+- A project has two media folders. `assets/` is the person's own: only an
+  import writes to it. `generated/` is for anything made along the way, by the
+  agent or by Chop. The media panel lists them apart, and the agent's prompt and
+  `video` skill say the same; keep the three in step.
+
+## Playback
+
+- Chop owns time and sound; the preview only draws. `lib/playback.ts` plays each
+  clip's audio from decoded samples on a Web Audio clock, tells the preview
+  which clips it has taken (`set-parent-audio`) and what time it is
+  (`audio-clock`). The playhead reads that clock, never the preview's reports.
+- Do not go back to letting the preview play the sound. Its media elements start
+  late and are then sped up to catch the clock, which is audible as speech
+  running fast after every cut.
+- `lib/audioPlan.ts` decides which clips Chop plays. A clip it cannot reproduce
+  exactly (changed speed, a loop, effects, a file outside the project) stays
+  with the preview, which still follows Chop's clock.
+- The sound comes from `project:audio`: ffmpeg extracts a file's track to FLAC in
+  `.chop/cache`, starting at time zero so a position in it is a position in the
+  source. Sources over 15 minutes are held in mono, over an hour not at all.
+- The picture is held back by the output device's latency, so play starts a
+  moment late on wireless speakers. That is the price of lips matching sound.
+
+## Claude Code
+
+- Chop drives the user's own `claude` binary through `@anthropic-ai/claude-agent-sdk`
+  (`apps/desktop/src/main/agent/session.ts`): a streaming-input `query()` kept open
+  across turns, `canUseTool` bridged to the approval cards, `sessionId` then `resume`.
+- The SDK is pinned. Its options change between versions; read its `sdk.d.ts`
+  rather than trusting memory when touching the session code.
+- What the agent knows about Chop is in `resources/agent-plugin/skills/video/SKILL.md`
+  and the short system-prompt addition in `agent/prompt.ts`. When the editor gains
+  a behaviour the agent should respect, say so there.
+
+## Interface
+
+- A project opens as a conversation, and the rest arrives when it is needed.
+  The window is always the same four panels (chat, preview, timeline, side
+  panel) in one of four arrangements: `chat` (nothing to watch yet), `watch`
+  (the preview beside the chat, with the strip under it), `mini` (the preview
+  shrunk into the title bar) and `edit` (the full editor). Do not add a second
+  screen or a modal for something one of these already holds.
+- To the person there are three views, Chat, Watch and Edit, and the switch in
+  the title bar (and View > Chat / Watch / Edit, ⌘1 to ⌘3) goes from any one
+  straight to any other. Watch is only offered once there is something to
+  watch. Go through `showView` in `lib/commands.ts`; closing the editor from
+  its own toolbar returns to whichever view it was opened from.
+- The title bar reads left to right: the project and what it is made of (name,
+  media, format), then how it is being looked at (the shrunk preview, the view
+  switch), then Export.
+- `lib/layout.ts` is the only place a panel gets a size. It is a pure function
+  with tests; `components/Editor.tsx` positions the panels from what it returns.
+  Panels are never unmounted to hide them (the preview frame would reload):
+  they are parked off the right edge with `shown: false`. Movement between
+  arrangements is a CSS transition that is switched on only just after the
+  arrangement changes, so resizing the window or dragging a splitter is not
+  animated.
+- What a project has open (`editing`, `minimized`, the dragged preview width)
+  lives in `store/view.ts` and is remembered per project. An old project opens
+  the way it was left; a new one opens as a conversation.
+- Under the preview, the strip (`components/timeline/Strip.tsx`) is the hint of
+  the timeline: a map of every clip, play, the time, undo, and the way into the
+  editor. It holds only what someone watching needs. Anything that changes a
+  clip belongs in the editor, and the keys and menu commands that change clips
+  are ignored while the editor is closed, so nothing unseen can be edited.
+- The project's media and a message's attachments are different things and
+  live in different places. Media is what the video is made from: it sits
+  behind the Media button by the project's name (the same `MediaBin` the
+  editor's side panel shows), and files dropped on the window join it.
+  Attachments are files for Chop to look at with one message (a reference, a
+  script, a screenshot): the + in the message box, a paste, or a drop on the
+  message box. They are copied to `.chop/attachments/` and listed for Claude
+  Code in an `<attached>` block; they never appear in the media list. Do not
+  put project media in the message box.
+- When the editor opens, the timeline fits the whole composition to the width
+  its panel is going to have (`Timeline` is told that width; do not measure the
+  panel while it is still moving). Once the person zooms, the scale and scroll
+  position are theirs: kept across closing the editor and across restarts
+  (`fit` and `timelineScroll` in `store/editor.ts`, saved by `store/view.ts`).
+  Zoom keys are ignored while the editor is closed.
+- The chat column keeps to a readable measure however wide its panel is. With
+  nothing said yet the message box sits mid-panel under a greeting and glides
+  to the bottom with the first message.
+- Surfaces, not strokes. The window is a desk (`--background`) holding panels
+  (`--card`, the `panel` utility in `apps/desktop/src/renderer/src/styles.css`).
+  Panels are separated by `--panel-gap`, never by a 1px rule; the splitters are
+  those gaps. Inside a panel, group with a fill (`bg-muted`), a radius and space
+  before reaching for a border. Buttons that are not the primary action are
+  `variant="secondary"` (a fill), not `outline`.
+- Restyle shadcn through tokens only: `packages/ui/src/styles/globals.css` for
+  colour, the `@theme` block in the desktop `styles.css` for type, plus classes
+  at the call site. Do not edit `packages/ui/src/components/*`; one change there
+  reaches every component that shares the class. The tokens are shared with
+  `apps/web`.
+- The type scale overrides Tailwind's own size names (`text-2xs` to `text-2xl`),
+  with weights 450 / 550 / 650. Use those, not `text-[13px]` or a new named
+  size: `cn()` (tailwind-merge) reads an unknown `text-*` as a colour and drops
+  it next to `text-muted-foreground`.
+- Tooltips are for the icon someone is unsure of. They wait 900ms, and an
+  `IconButton` whose icon says it all (play, mute, add, delete, zoom) takes
+  `tooltip={false}`. A button with a visible label never has one, and do not
+  use `title=` to explain how something works.
+- Icons go through `Icon` / `IconButton` in `components/ui.tsx` (18px, stroke 2,
+  heavier when small). `Icon` sets its size with a `size-(--icon)` class because
+  shadcn's Button otherwise forces every icon to 16px.
+- Timeline geometry lives in `components/timeline/ClipView.tsx` and
+  `store/editor.ts` (`TIMELINE_ORIGIN`, `RULER_HEIGHT`, `LANE_HEIGHT`,
+  `LANE_GAP`, `TRACK_HEIGHT`). Lanes are filled bands with no header column.
+  Play, timecode, undo and redo live in the timeline toolbar, which collapses
+  with container queries; check it at the minimum window size after adding to it.
+- On the timeline the ruler moves the playhead (with a ghost on hover showing
+  where a click lands) and the lanes are about clips: a click in a gap lets go
+  of the selection, a drag draws a selection box. Neither moves the playhead.
+- A selected clip is a lifted white frame, not an outline in the text colour.
+  Icon-only buttons are rounded squares; buttons with a label are pills. Play is
+  one of them, not a filled circle. The exception is inside the message box,
+  where the + is a circle to match the send button across from it.
+- Clips are drawn `CLIP_INSET` narrower than their time on each side, so
+  neighbours on a lane are separated by a sliver of lane rather than touching.
+  The gap is drawing only: snapping, hit-testing and the file use real times.
+- While an edge is dragged, the preview shows the source frame the clip now
+  starts or ends on, with the time and the new length (`TrimFrame`, fed by
+  `lib/trim.ts`). It is laid over the stage, not floated by the clip, and reads
+  the original file from the preview server; the packaged CSP allows that with
+  `media-src`.
+- Type is Allo with `font-variation-settings: "ROND" 28`. Do not raise the
+  roundness towards its maximum.
+- Seal red is reserved for the playhead, the send button, the working indicator
+  and the mark. Primary buttons are ink.
+- Words in the interface describe what the person sees ("clip", "lane", "Chop"),
+  never the machinery ("element", "track index", "the SDK").
+- Tailwind note: clip colours are `bg-pigment-*`. `bg-clip-text` and friends are
+  Tailwind's own background-clip utilities, which is how a text clip once lost
+  its colour.
+
+## Checks
+
+`bun run typecheck`, `bun run lint`, `bun run test`, and `bun run test:e2e`
+(builds, then drives the real app). `CHOP_E2E_AGENT=1` adds the tests that talk
+to Claude Code. Run the e2e suite after touching the timeline, the preview, IPC
+or the agent session. `newProject()` in `e2e/app.ts` opens the editor, because
+most tests are about it; pass `{ editor: false }` to test what a new project
+looks like.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
