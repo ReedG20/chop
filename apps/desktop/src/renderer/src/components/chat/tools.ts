@@ -90,6 +90,7 @@ export function summarizeTool(name: string, input: Record<string, unknown>, proj
     case "BashOutput":
       return make("Checking a command", "Checked a command")
     case "KillShell":
+    case "TaskStop":
       return make("Stopping a command", "Stopped a command")
     case "Glob":
       return make("Looking for files", "Looked for files", text(input.pattern), true)
@@ -100,7 +101,11 @@ export function summarizeTool(name: string, input: Record<string, unknown>, proj
       return make("Reading the guide for", "Read the guide for", skill || "this kind of work")
     }
     case "TodoWrite":
+    case "TaskCreate":
+    case "TaskUpdate":
       return make("Updating its plan", "Updated its plan")
+    case "TaskList":
+      return make("Checking its plan", "Checked its plan")
     case "WebFetch":
       return make("Reading", "Read", text(input.url).replace(/^https?:\/\//, ""))
     case "WebSearch":
@@ -132,6 +137,19 @@ export function summarizeTool(name: string, input: Record<string, unknown>, proj
     return make("Using", "Used", `${tool.replaceAll("_", " ")} (${server})`)
   }
   return make("Using", "Used", name)
+}
+
+/**
+ * The status a shell command ended with, when that is all that went wrong.
+ * Claude Code marks any non-zero exit as an error, but a chain of commands
+ * often ends on one that exits 1 by design (a \`grep\` with no match, a
+ * \`which\` for something not installed) after the work itself succeeded.
+ * The agent reads the output either way; the chat shouldn't call it a failure.
+ */
+export function exitCode(name: string, result: string | null): number | null {
+  if (name !== "Bash" || !result) return null
+  const match = /^Exit code (\d+)(?:\n|$)/.exec(result)
+  return match ? Number(match[1]) : null
 }
 
 /** The headline of a permission request. */

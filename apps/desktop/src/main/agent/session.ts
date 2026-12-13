@@ -12,7 +12,7 @@ import {
 
 import type { PermissionLevel, Question } from "@shared/types"
 
-import { claudeEnv, settingsDelivery } from "./env"
+import { claudeEnv, readSignInSettings, settingsDelivery } from "./env"
 
 export type PermissionDecision =
   | { decision: "allow" }
@@ -57,6 +57,10 @@ export interface SessionConfig {
   permission: PermissionLevel
   systemAppend: string
   pluginDir: string
+  /** The built-in Claude Code tools the agent gets. */
+  tools: string[]
+  /** The skills it may load, as `plugin:skill`. */
+  skills: string[]
   mcpServers: Record<string, McpServerConfig>
   /** Permission rules Claude Code applies itself, such as `Bash(hyperframes:*)`. */
   allowedTools: string[]
@@ -76,8 +80,13 @@ const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"])
  * One running `claude` process, driven through the Claude Agent SDK the way
  * T3 Code drives it:
  *
- * - The SDK is pointed at the user's own Claude Code binary, so the login,
- *   settings, MCP servers and skills are the ones they already have.
+ * - The SDK is pointed at the user's own Claude Code binary and login, but
+ *   not at the rest of their setup. Their settings files, hooks, plugins,
+ *   MCP servers, connectors and skills belong to their own work; loaded here
+ *   they cost the editor tens of thousands of tokens a request and put tools
+ *   like email and paid generation within reach of a video edit. The agent
+ *   gets Chop's skill, Chop's tools and the built-in tools it needs, plus the
+ *   few settings that decide how Claude Code signs in.
  * - The prompt is an open stream. Each user message is pushed onto it, and
  *   the process stays alive between turns.
  * - Every tool call Claude Code wants approval for arrives at `canUseTool`
@@ -110,13 +119,23 @@ export class ClaudeSession {
       // Naming the session here saves Claude Code a request to title it.
       title: config.title,
       includePartialMessages: true,
-      tools: { type: "preset", preset: "claude_code" },
+      tools: config.tools,
       systemPrompt: { type: "preset", preset: "claude_code", append: config.systemAppend },
       thinking: { type: "adaptive", display: "summarized" },
-      settings: { showThinkingSummaries: true },
+      // No settings files at all ("SDK isolation"): only what Chop passes.
+      settingSources: [],
+      settings: {
+        ...readSignInSettings(),
+        showThinkingSummaries: true,
+        // Chop keeps the conversation; a memory folder the person never sees
+        // in Chop would steer later threads without them knowing.
+        autoMemoryEnabled: false,
+      },
       settingsDelivery: settingsDelivery(config.version),
       mcpServers: config.mcpServers,
+      strictMcpConfig: true,
       plugins: [{ type: "local", path: config.pluginDir }],
+      skills: config.skills,
       allowedTools: config.allowedTools,
       canUseTool: this.canUseTool,
       stderr: (data) => {

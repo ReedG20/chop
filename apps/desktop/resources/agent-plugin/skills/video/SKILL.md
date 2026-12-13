@@ -15,6 +15,7 @@ Every element with a `data-start` is a clip on their timeline. They can select, 
 - **Write timed elements in the HTML**, never create them from script. Chop reads the file, not the running page.
 - **Use plain numbers for timing** (`data-start="3.5"`). A relative start like `intro + 0.5` works, but the first time they drag that clip it becomes a fixed number.
 - **Read `index.html` again before each edit.** They may have moved things since your last turn. Build on what is there.
+- **Change the file in place.** A script is a fine way to write a first draft with many similar elements (caption groups, a run of cuts), but once the person has the file, make each later change as an edit to the file as it now stands. Never regenerate it from your script: the script doesn't know what they changed, and your scratchpad doesn't outlive the session.
 - **Don't link clips with `data-link`.** Chop does not move linked clips together yet. Keep a video's sound on the `<video>` (`data-has-audio="true"`) unless they need it on its own track.
 - A scene mounted from another file (`data-composition-src`) is one clip on their timeline. They can retime the scene as a whole, not what is inside it.
 
@@ -69,6 +70,14 @@ Ask `list_media` what is in the project; it gives every file's kind, length and 
 - Speed is `data-playback-rate`; the clip then covers `data-duration × rate` seconds of source.
 - `object-fit: cover` fills the frame and crops; `contain` shows everything. Choose on purpose.
 
+## Looking at the footage
+
+- **Speech:** `hyperframes transcribe <file> -d generated --json` writes every word with its start and end to `generated/transcript.json`. Without `-d generated` it writes into `assets/`, which is theirs. Each run overwrites that file, so rename it (`generated/take.words.json`) before transcribing the next one. Language, music and checking a transcript: `references/captions.md`.
+- **Speech models:** `hyperframes models list` says which are installed; `transcribe` uses Parakeet when it is, which places words more precisely than whisper. Never search the disk for models, binaries or other tools: `hyperframes`, `ffmpeg` and `ffprobe` are on PATH, and Chop checks for them at launch.
+- **Downloads:** a model that isn't installed downloads on first use, about 640 MB for Parakeet, 470 MB for whisper and 170 MB for background removal. When none is installed, install Parakeet (`hyperframes models install parakeet`) rather than letting `transcribe` fetch whisper as well. Don't install a second model to improve on one that works without asking first; cut on silences (`ffmpeg … -af silencedetect`) where word times are loose. Say in your reply what you downloaded.
+- **Pictures:** a contact sheet shows a clip at a glance: `ffmpeg -i <file> -vf "fps=1/4,scale=180:-1,tile=6x4" -frames:v 1 <sheet>.jpg`.
+- Working files you only read (extracted audio, contact sheets, test renders) go in your scratchpad, not the project. Anything a later turn will need, such as a transcript, goes in `generated/`.
+
 ## Titles, graphics and motion
 
 A graphic is a timed element with children you animate:
@@ -80,12 +89,16 @@ A graphic is a timed element with children you animate:
 </div>
 <script>
   const tl = window.__timelines["main"]
-  tl.fromTo("#title-text", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.5)
-  tl.to("#title-text", { opacity: 0, duration: 0.3, ease: "power2.in" }, 3.1)
+  const clip = (id) => document.getElementById(id).dataset
+  const startOf = (id) => Number(clip(id).start)
+  const endOf = (id) => startOf(id) + Number(clip(id).duration)
+  tl.fromTo("#title-text", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, startOf("title"))
+  tl.to("#title-text", { opacity: 0, duration: 0.3, ease: "power2.in" }, endOf("title") - 0.3)
 </script>
 ```
 
-- Tween positions are in composition seconds. If the person moves or trims a graphic on the timeline, only its window changes: its tweens stay where you wrote them. When they ask you to retime a graphic, move the clip window and its tweens together.
+- **Time a clip's tweens from that clip.** When the person moves or trims a clip, Chop rewrites only its `data-start` and `data-duration`, then reloads the page. A tween at a fixed second stays behind: the clip arrives with its entrance already played. Place entrances at `startOf(id) + offset` and exits at `endOf(id) - offset`, reading the clip's own attributes as above, and they follow every move and trim. Define the three helpers once, after the timeline is created, in each file that uses them (a scene file's `id`s and times are its own).
+- Fixed seconds are right only for something tied to the whole video rather than to one clip, such as a beat in the music.
 - One GSAP timeline for the file. A new project already creates and registers it; add tweens to it rather than making a second one, and keep the registration.
 - Keep text inside the middle 80% of the frame and everything important inside 90%.
 - A piece that tells something over about 15 seconds deserves sound on its visible actions and usually music, unless they asked for silence (`references/sound.md`).
@@ -128,3 +141,4 @@ These references come from HyperFrames and were written for its own tools. Where
 - Skills they name with a slash (`/media-use`, `/hyperframes-registry`, `/hyperframes-cli`, `/slideshow`) are not installed here. Do the work directly, and use `hyperframes <command> --help` where they point at CLI documentation.
 - Skip anything about usage notes, accounts, plans, `memory`, `events`, `usage`, `catch-up`, cloud rendering, publishing or HeyGen services. Chop is local and has no account.
 - Do not render for delivery. The person exports from Chop.
+- Their examples place tweens at fixed seconds. In Chop, time a clip's tweens from that clip (Titles, graphics and motion).

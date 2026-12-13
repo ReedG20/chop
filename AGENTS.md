@@ -49,6 +49,15 @@ this file is what to know before changing the code.
   across turns, `canUseTool` bridged to the approval cards, `sessionId` then `resume`.
 - The SDK is pinned. Its options change between versions; read its `sdk.d.ts`
   rather than trusting memory when touching the session code.
+- The session is isolated from the user's own Claude Code setup: no settings
+  files (`settingSources: []`), only Chop's MCP server (`strictMcpConfig`), only
+  the `chop:video` skill, and the built-in tools in `AGENT_TOOLS`
+  (`agent/tools.ts`). Only the sign-in settings are carried over
+  (`readSignInSettings` in `agent/env.ts`). Adding a tool or skill is a choice:
+  each one costs every request and widens what an edit can reach.
+- To see what a session loads without a model turn, start a `query()` with the
+  same options and read `initializationResult()`, `mcpServerStatus()` and
+  `getContextUsage()`.
 - What the agent knows about Chop is in `resources/agent-plugin/skills/video/SKILL.md`
   and the short system-prompt addition in `agent/prompt.ts`. When the editor gains
   a behaviour the agent should respect, say so there.

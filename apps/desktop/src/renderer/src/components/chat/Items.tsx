@@ -15,7 +15,7 @@ import { useApp } from "@/store/app"
 
 import { Icon } from "../ui"
 import { AttachmentChip } from "./Attachments"
-import { summarizeTool } from "./tools"
+import { exitCode, summarizeTool } from "./tools"
 
 const PLUGINS = [remarkGfm]
 
@@ -81,11 +81,43 @@ function Disclosure({
   )
 }
 
+/**
+ * Something the person said. A queued one is waiting for the turn in progress
+ * to end; it sits below that turn's work, quieter, until its own turn starts.
+ */
+export function UserMessage({ item, queued = false }: { item: Extract<ThreadItem, { kind: "user" }>; queued?: boolean }) {
+  return (
+    <div
+      className={cn("flex flex-col items-end gap-1 pt-3 pb-1.5", queued && "opacity-55")}
+      data-testid={queued ? "message-queued" : "message-user"}
+    >
+      {item.attachments && item.attachments.length > 0 && (
+        <div className="flex max-w-[88%] flex-wrap justify-end gap-1.5 pb-0.5">
+          {item.attachments.map((file) => (
+            <AttachmentChip key={file.path} file={file} />
+          ))}
+        </div>
+      )}
+      {item.text && (
+        <div className="selectable max-w-[88%] rounded-[20px] rounded-br-lg bg-muted px-4 py-2.5 text-base leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {item.text}
+        </div>
+      )}
+      {queued ? (
+        <div className="pr-1.5 text-xs text-muted-foreground">Sends when Chop is done</div>
+      ) : (
+        item.context && <div className="pr-1.5 text-xs text-muted-foreground">{item.context}</div>
+      )}
+    </div>
+  )
+}
+
 function ToolRow({ item }: { item: Extract<ThreadItem, { kind: "tool" }> }) {
   const projectPath = useApp((state) => state.project?.path ?? "")
   const summary = summarizeTool(item.name, item.input, projectPath)
   const running = item.status === "running"
-  const failed = item.status === "error" || item.status === "denied"
+  const code = item.status === "error" ? exitCode(item.name, item.result) : null
+  const failed = (item.status === "error" && code === null) || item.status === "denied"
   const body = [summary.detail, item.result].filter(Boolean).join("\n\n")
   return (
     <Disclosure
@@ -107,7 +139,8 @@ function ToolRow({ item }: { item: Extract<ThreadItem, { kind: "tool" }> }) {
               {summary.target}
             </span>
           )}
-          {item.status === "error" && <span className="shrink-0 text-seal">didn't work</span>}
+          {failed && item.status === "error" && <span className="shrink-0 text-seal">didn't work</span>}
+          {code !== null && <span className="shrink-0 text-muted-foreground">exit code {code}</span>}
         </>
       }
     >
@@ -169,23 +202,7 @@ export const ThreadItemView = memo(function ThreadItemView({
 }) {
   switch (item.kind) {
     case "user":
-      return (
-        <div className="flex flex-col items-end gap-1 pt-3 pb-1.5" data-testid="message-user">
-          {item.attachments && item.attachments.length > 0 && (
-            <div className="flex max-w-[88%] flex-wrap justify-end gap-1.5 pb-0.5">
-              {item.attachments.map((file) => (
-                <AttachmentChip key={file.path} file={file} />
-              ))}
-            </div>
-          )}
-          {item.text && (
-            <div className="selectable max-w-[88%] rounded-[20px] rounded-br-lg bg-muted px-4 py-2.5 text-base leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {item.text}
-            </div>
-          )}
-          {item.context && <div className="pr-1.5 text-xs text-muted-foreground">{item.context}</div>}
-        </div>
-      )
+      return <UserMessage item={item} />
     case "assistant":
       return item.text.trim() ? (
         <div className="py-1.5" data-testid="message-assistant">

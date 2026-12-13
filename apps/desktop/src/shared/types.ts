@@ -266,8 +266,11 @@ export interface ThreadState {
   activity: string | null
   items: ThreadItem[]
   requests: PendingRequest[]
-  /** Messages typed while a turn was running, sent when it ends. */
-  queued: number
+  /**
+   * Messages typed while a turn was running. They join the thread when their
+   * own turn starts, so each sits right above the work it asked for.
+   */
+  queued: QueuedMessage[]
   updatedAt: number
 }
 
@@ -277,6 +280,9 @@ export interface ThreadSummary {
   updatedAt: number
   running: boolean
 }
+
+/** A message waiting for the turn in progress to end. */
+export type QueuedMessage = Extract<ThreadItem, { kind: "user" }>
 
 export type ThreadEvent =
   | { type: "snapshot"; thread: ThreadState }
@@ -289,8 +295,10 @@ export type ThreadEvent =
       activity: string | null
       requests: PendingRequest[]
       title: string
-      queued: number
+      queued: QueuedMessage[]
     }
+  /** Queued messages that a stop left unsent, handed back to the message box. */
+  | { type: "unsent"; threadId: string; messages: QueuedMessage[] }
 
 /** What the user is looking at, sent along with each message. */
 export interface EditorContext {

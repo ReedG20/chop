@@ -29,6 +29,8 @@ export function createChopTools(project: ProjectSession, editor: EditorBridge) {
   return createSdkMcpServer({
     name: "chop",
     version: "1.0.0",
+    // Four small tools: in the prompt from the start, not behind a search.
+    alwaysLoad: true,
     instructions:
       "Tools for the Chop editor the user has open: read what they are looking at, move their playhead, select clips, and list project media.",
     tools: [
@@ -111,6 +113,33 @@ export function createChopTools(project: ProjectSession, editor: EditorBridge) {
     ],
   })
 }
+
+/**
+ * The built-in Claude Code tools an editing session gets. Left out on
+ * purpose: subagents (they don't get Chop's tools, and double the cost of a
+ * turn), tool search (nothing is deferred), and everything that schedules,
+ * publishes or reaches outside the project, such as cron jobs, push
+ * notifications, artifacts, worktrees and workflows.
+ */
+export const AGENT_TOOLS = [
+  "Bash",
+  "Read",
+  "Write",
+  "Edit",
+  "Glob",
+  "Grep",
+  "Skill",
+  "AskUserQuestion",
+  "TaskCreate",
+  "TaskUpdate",
+  "TaskList",
+  "TaskStop",
+  "WebFetch",
+  "WebSearch",
+]
+
+/** The only skill a session can load: Chop's own. */
+export const AGENT_SKILLS = ["chop:video"]
 
 /** Tool names as Claude Code sees them, for the allow list. */
 export const CHOP_TOOL_NAMES = [

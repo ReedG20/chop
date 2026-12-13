@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs"
 import { chmod, mkdir, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
+import { homedir } from "node:os"
 import { delimiter, dirname, join } from "node:path"
 
 import { app } from "electron"
@@ -108,4 +110,48 @@ export function settingsDelivery(version: string | null): "initialize" | "argv" 
   const [major, minor, patch] = [Number(match[1]), Number(match[2]), Number(match[3])]
   const atLeast = major > 2 || (major === 2 && (minor > 1 || (minor === 1 && patch >= 327)))
   return atLeast ? "initialize" : "argv"
+}
+
+/**
+ * Settings in the person's own `~/.claude/settings.json` that decide how
+ * Claude Code signs in. Chop starts Claude Code without that file, so its
+ * hooks, plugins, connectors and permission rules stay out of the editor;
+ * these few are passed back in so a login set up there (an API key helper, a
+ * cloud provider, a proxy) keeps working.
+ *
+ * `customHeadersHelper` is honoured only from the settings file itself, so a
+ * login that depends on it can't be carried over.
+ */
+const SIGN_IN_COMMANDS = ["apiKeyHelper", "awsCredentialExport", "awsAuthRefresh", "gcpAuthRefresh", "proxyAuthHelper"]
+const LOGIN_METHODS = new Set(["claudeai", "console", "gateway"])
+
+export function signInSettings(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== "object") return {}
+  const source = raw as Record<string, unknown>
+  const picked: Record<string, unknown> = {}
+  for (const key of SIGN_IN_COMMANDS) {
+    if (typeof source[key] === "string" && source[key]) picked[key] = source[key]
+  }
+  if (typeof source.forceLoginMethod === "string" && LOGIN_METHODS.has(source.forceLoginMethod)) {
+    picked.forceLoginMethod = source.forceLoginMethod
+  }
+  if (source.env && typeof source.env === "object") {
+    const env = Object.fromEntries(
+      Object.entries(source.env as Record<string, unknown>).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string"
+      )
+    )
+    if (Object.keys(env).length > 0) picked.env = env
+  }
+  return picked
+}
+
+/** {@link signInSettings} from the settings file Claude Code itself reads. */
+export function readSignInSettings(): Record<string, unknown> {
+  const dir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude")
+  try {
+    return signInSettings(JSON.parse(readFileSync(join(dir, "settings.json"), "utf8")))
+  } catch {
+    return {}
+  }
 }

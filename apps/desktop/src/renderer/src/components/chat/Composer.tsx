@@ -166,7 +166,6 @@ export function Composer({ disabled }: { disabled: boolean }) {
   const setDraft = useChat((state) => state.setDraft)
   const focusRequest = useChat((state) => state.focusRequest)
   const status = useChat((state) => state.thread?.status ?? "idle")
-  const queued = useChat((state) => state.thread?.queued ?? 0)
   const waiting = useChat((state) => (state.thread?.requests.length ?? 0) > 0)
   const attached = useChat((state) => state.attachments.length)
   const attaching = useChat((state) => state.attaching > 0)
@@ -348,11 +347,6 @@ export function Composer({ disabled }: { disabled: boolean }) {
           )}
         </div>
       </div>
-      {queued > 0 && (
-        <p className="px-3 text-xs text-muted-foreground">
-          {queued === 1 ? "1 message is" : `${queued} messages are`} waiting for Chop to finish.
-        </p>
-      )}
     </div>
   )
 }

@@ -24,7 +24,7 @@ function thread(chop: Chop): Promise<Thread> {
     const state = (window as any).__chop.useChat.getState().thread
     return {
       status: state.status,
-      queued: state.queued,
+      queued: state.queued.length,
       requests: state.requests.map((request: any) => `${request.kind}:${request.toolName ?? ""}`),
       items: state.items.map((item: any) => ({
         kind: item.kind,
@@ -191,4 +191,38 @@ test("reads a file attached to a message, without adding it to the project's med
   const reply = done.items.filter((item) => item.kind === "assistant").at(-1)?.text ?? ""
   expect(reply).toContain("NOT MEDIA")
   expect((await chop.snapshot()).media).toHaveLength(0)
+})
+
+test("a message sent mid-turn waits below the work, and a stop hands it back", async ({ chop }) => {
+  await projectWithFootage(chop, "Agent Queue")
+  await setPermission(chop, "edit")
+  const lastAnswer = async () => (await thread(chop)).items.findLast((item) => item.kind === "assistant")?.text ?? ""
+
+  await send(chop, "Without using any tools, write a 500 word essay about night markets.")
+  await expect.poll(lastAnswer, { timeout: 90_000 }).not.toBe("")
+  await send(chop, "Without using any tools, reply with only the word: second")
+  const queued = chop.page.getByTestId("message-queued")
+  await expect(queued).toContainText("second")
+  // Not in the thread yet, so not in the middle of the essay's turn.
+  expect((await thread(chop)).items.filter((item) => item.kind === "user")).toHaveLength(1)
+
+  const after = await turnEnds(chop, 1, 240_000)
+  await expect(queued).toHaveCount(0)
+  const kinds = after.items.map((item) => item.kind)
+  const firstTurn = kinds.indexOf("turn")
+  const secondMessage = after.items.findIndex((item) => item.kind === "user" && item.text.includes("second"))
+  // It joined the thread right where its own turn began.
+  expect(secondMessage).toBe(firstTurn + 1)
+  expect((await lastAnswer()).toLowerCase()).toContain("second")
+
+  // A stop leaves a queued message unsent and puts it back in the message box.
+  await send(chop, "Without using any tools, write a 500 word essay about street food.")
+  await expect.poll(lastAnswer, { timeout: 90_000 }).not.toContain("second")
+  await send(chop, "Reply with only the word: third")
+  await expect(queued).toContainText("third")
+  await chop.page.getByTestId("stop").click()
+  await turnEnds(chop, 2, 60_000)
+  await expect(queued).toHaveCount(0)
+  await expect(chop.page.getByTestId("composer")).toHaveValue("Reply with only the word: third")
+  expect((await thread(chop)).items.some((item) => item.kind === "user" && item.text.includes("third"))).toBe(false)
 })

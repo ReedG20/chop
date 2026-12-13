@@ -80,7 +80,8 @@ served from a loopback address, driven by the same runtime the renderer uses.
 Chop talks to Claude Code through the [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview),
 pointed at your own `claude` binary rather than a bundled one. That means:
 
-- the login, model access, settings, MCP servers and skills are the ones you already have
+- the login and model access are the ones you already have, including an API key helper or cloud provider set in `~/.claude/settings.json`
+- the rest of your setup stays out: your hooks, plugins, MCP servers, claude.ai connectors, skills and permission rules are for your own work, and a video edit gets only Chop's tools and its video skill
 - Chop never sees a password or stores a token
 - each chat is a normal Claude Code session in the project folder, which you could resume from Terminal
 
