@@ -31,6 +31,7 @@ import type {
 import { readJson, writeAtomic } from "../files"
 import type { PreviewServer } from "../previewServer"
 import { MediaLibrary } from "./media"
+import { refreshProjectGuides } from "./template"
 
 const HISTORY_LIMIT = 200
 const IMAGE_CLIP_SECONDS = 5
@@ -91,6 +92,7 @@ export class ProjectSession extends EventEmitter<ProjectEvents> {
     }
     const meta = await readJson<{ name?: string }>(join(dir, "meta.json"), {})
     const name = typeof meta.name === "string" && meta.name.trim() ? meta.name.trim() : basename(dir)
+    await refreshProjectGuides(dir).catch(() => [])
     const session = new ProjectSession(dir, name, server)
     session.assets = await session.media.scan()
     session.html = await readFile(entry, "utf8")

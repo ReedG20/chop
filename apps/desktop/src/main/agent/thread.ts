@@ -9,6 +9,7 @@ import type {
   ClaudeStatus,
   EditorContext,
   PendingRequest,
+  QueuedMessage,
   Question,
   RequestResponse,
   ThreadEvent,
@@ -20,7 +21,7 @@ import { errorMessage, writeJson } from "../files"
 import type { ProjectSession } from "../project/session"
 import { attachedBlock, editorBlock, SYSTEM_APPEND } from "./prompt"
 import { ClaudeSession, type PermissionDecision, type QuestionOutcome, type SessionHost } from "./session"
-import { CHOP_TOOL_NAMES, createChopTools, type EditorBridge } from "./tools"
+import { AGENT_SKILLS, AGENT_TOOLS, CHOP_TOOL_NAMES, createChopTools, type EditorBridge } from "./tools"
 
 const RESULT_PREVIEW_CHARS = 6000
 const STOP_GRACE_MS = 8000
@@ -119,7 +120,8 @@ export class ThreadController {
   private sessionKey = ""
   private generation = 0
   private turn: Turn | null = null
-  private queue: string[] = []
+  /** Messages typed mid-turn, with the prompt each will send. */
+  private queue: { prompt: string; item: QueuedMessage }[] = []
   private stream: StreamState | null = null
   private readonly reconciled = new Map<string, Reconciled>()
   private readonly toolItems = new Map<string, string>()
@@ -153,7 +155,7 @@ export class ThreadController {
         return item
       }),
       requests: [],
-      queued: 0,
+      queued: [],
       updatedAt: stored?.updatedAt ?? now,
     }
     for (const item of this.state.items) {
@@ -202,7 +204,7 @@ export class ThreadController {
   }
 
   private meta(): void {
-    this.state.queued = this.queue.length
+    this.state.queued = this.queue.map((entry) => entry.item)
     this.deps.emit({
       type: "meta",
       threadId: this.state.id,
@@ -249,28 +251,32 @@ export class ThreadController {
     if (!this.state.items.some((item) => item.kind === "user")) {
       this.state.title = (trimmed || attachments.map((file) => file.name).join(", ")).replace(/\s+/g, " ").slice(0, 60)
     }
-    this.put({
+    const item: QueuedMessage = {
       id: randomUUID(),
       kind: "user",
       text: trimmed,
       context: describeContext(context),
       at: Date.now(),
       ...(attachments.length > 0 ? { attachments } : {}),
-    })
+    }
     // What the person said, with what they attached to it.
     const said = [attachedBlock(attachments), trimmed].filter(Boolean).join("\n\n")
     const prompt = `${block}\n\n${said}`
     if (this.turn && this.waiters.size > 0) {
       // Chop is waiting on an answer. A message typed now is the answer: it
       // turns the request down and tells Chop what to do instead.
+      this.put(item)
       for (const id of [...this.waiters.keys()]) this.respond(id, { kind: "cancel", feedback: said })
       return
     }
     if (this.turn) {
-      this.queue.push(prompt)
+      // Held back until its turn: put in the thread now, it would land in
+      // the middle of the work it didn't ask for.
+      this.queue.push({ prompt, item })
       this.meta()
       return
     }
+    this.put(item)
     this.startTurn(prompt, false)
   }
 
@@ -312,6 +318,8 @@ export class ThreadController {
             permission: settings.permission,
             systemAppend: SYSTEM_APPEND,
             pluginDir: this.deps.pluginDir,
+            tools: AGENT_TOOLS,
+            skills: AGENT_SKILLS,
             mcpServers: { chop: createChopTools(this.deps.project, this.deps.editor) },
             trustedTools: [...CHOP_TOOL_NAMES, "Skill"],
             allowedTools: [
@@ -420,16 +428,9 @@ export class ThreadController {
     if (!turn || turn.stopping) return
     turn.stopping = true
     this.state.status = "stopping"
-    const dropped = this.queue.length
-    this.queue = []
+    this.handBack()
     this.meta()
     this.cancelRequests()
-    if (dropped > 0) {
-      this.notice(
-        "info",
-        dropped === 1 ? "A queued message was not sent." : `${dropped} queued messages were not sent.`
-      )
-    }
     const session = this.session
     // If Claude Code doesn't wind the turn down in time, end the process.
     // The transcript is on disk, so the next message resumes it.
@@ -446,6 +447,14 @@ export class ThreadController {
     } catch {
       // The timer above covers a process that can't be interrupted.
     }
+  }
+
+  /** A stop leaves queued messages unsent; nothing typed is lost, it goes back into the message box. */
+  private handBack(): void {
+    if (this.queue.length === 0) return
+    const messages = this.queue.map((entry) => entry.item)
+    this.queue = []
+    this.deps.emit({ type: "unsent", threadId: this.state.id, messages })
   }
 
   private onExit(exit: { expected: boolean; error: Error | null; stderr: string }): void {
@@ -511,10 +520,12 @@ export class ThreadController {
     this.turnClearTimer = setTimeout(() => {
       if (!this.turn) this.deps.project.setAgentTurn(null)
     }, 700)
+    if (options.stopped && this.queue.length > 0) this.handBack()
     const next = this.queue.shift()
+    if (next) this.put(next.item)
     this.meta()
     void this.save()
-    if (next && !options.stopped) this.startTurn(next, false)
+    if (next) this.startTurn(next.prompt, false)
   }
 
   /* ---------------------------------------------------------------- */

@@ -18,7 +18,7 @@ import { useChat } from "@/store/chat"
 import { ToolchainStatus } from "../ToolchainStatus"
 import { Icon, IconButton, Seal } from "../ui"
 import { Composer } from "./Composer"
-import { ThreadItemView } from "./Items"
+import { ThreadItemView, UserMessage } from "./Items"
 import { Requests } from "./Requests"
 
 function History() {
@@ -228,6 +228,9 @@ export function ChatPanel() {
                   {thread && busy && thread.requests.length === 0 && (
                     <Working status={thread.status} activity={thread.activity} />
                   )}
+                  {thread?.queued.map((item) => (
+                    <UserMessage key={item.id} item={item} queued />
+                  ))}
                 </div>
               )}
             </div>

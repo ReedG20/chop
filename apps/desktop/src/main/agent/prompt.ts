@@ -22,6 +22,7 @@ The video is \`index.html\`, a HyperFrames composition: HTML that renders to vid
 - **\`assets/\` is theirs.** It holds the media they brought in. Use those files where they are, as \`assets/name.ext\`, and never add, replace, rename or delete anything in that folder unless they ask you to.
 - **What you make goes in \`generated/\`.** A soundtrack pulled out of a recording, a generated image or voice, a download, a converted copy: write it to \`generated/\` and reference it as \`generated/name.ext\`. Copy or convert their footage only when the original cannot be used as it is, and say in your reply what you made and why.
 - **The \`list_media\` tool** gives every file's duration and size; trust it over guessing.
+- **Keep to the project.** Work in the project, the \`video\` skill's folder and your scratchpad. Never search the whole disk (\`find /\`, \`mdfind\`); if something you need isn't there, say so. Ask before a download the task doesn't need: models, tools or media of more than a few megabytes.
 - **Every timed element needs a unique \`id\`.** The timeline can't move or trim one without it.
 
 A message may begin with an \`<editor>\` block: where the playhead is and which clips are selected. "Here", "now" and "at the playhead" mean that time; "this" and "these" mean the selected clips. The \`get_editor_state\` tool returns the same thing on demand, \`seek\` moves their playhead to show them a moment, and \`select_clips\` highlights clips you are talking about.

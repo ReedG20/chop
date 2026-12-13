@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 
 vi.mock("electron", () => ({ app: { isPackaged: false, getPath: () => "/tmp", getAppPath: () => "/tmp" } }))
 
-const { claudeEnv, settingsDelivery } = await import("./env")
+const { claudeEnv, settingsDelivery, signInSettings } = await import("./env")
 
 describe("settingsDelivery", () => {
   it("keeps settings off the command line when Claude Code can read them from the first request", () => {
@@ -30,5 +30,32 @@ describe("claudeEnv", () => {
     expect(env.CLAUDE_CODE_ENTRYPOINT).not.toBe("cli")
     delete process.env.CLAUDECODE
     delete process.env.CLAUDE_CODE_ENTRYPOINT
+  })
+})
+
+describe("signInSettings", () => {
+  it("keeps only what decides how Claude Code signs in", () => {
+    const picked = signInSettings({
+      apiKeyHelper: "~/bin/key",
+      awsAuthRefresh: "aws sso login",
+      forceLoginMethod: "console",
+      env: { CLAUDE_CODE_USE_BEDROCK: "1", AWS_REGION: "us-east-1", BROKEN: 3 },
+      hooks: { Stop: [{ hooks: [{ type: "command", command: "say done" }] }] },
+      enabledPlugins: { "apify@apify": true },
+      permissions: { allow: ["Bash(rm:*)"] },
+      model: "sonnet",
+    })
+    expect(picked).toEqual({
+      apiKeyHelper: "~/bin/key",
+      awsAuthRefresh: "aws sso login",
+      forceLoginMethod: "console",
+      env: { CLAUDE_CODE_USE_BEDROCK: "1", AWS_REGION: "us-east-1" },
+    })
+  })
+
+  it("ignores anything malformed", () => {
+    expect(signInSettings(null)).toEqual({})
+    expect(signInSettings("text")).toEqual({})
+    expect(signInSettings({ apiKeyHelper: 4, forceLoginMethod: "anything", env: {} })).toEqual({})
   })
 })

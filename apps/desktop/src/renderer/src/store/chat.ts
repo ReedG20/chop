@@ -190,6 +190,19 @@ export const useChat = create<ChatState>()((set, get) => ({
           : item
       )
       set({ thread: { ...thread, items } })
+    } else if (event.type === "unsent") {
+      // What a stop left unsent goes back into the message box, ahead of
+      // anything typed since, so it can be sent again or changed.
+      const { draft, attachments } = get()
+      const text = [...event.messages.map((message) => message.text), draft]
+        .filter((part) => part.trim())
+        .join("\n\n")
+      const returned = event.messages.flatMap((message) => message.attachments ?? [])
+      const known = new Set(attachments.map((file) => file.path))
+      set({
+        draft: text,
+        attachments: [...returned.filter((file) => !known.has(file.path)), ...attachments],
+      })
     } else {
       const finished = thread.status !== "idle" && event.status === "idle"
       set({

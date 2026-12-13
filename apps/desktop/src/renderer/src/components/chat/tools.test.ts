@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { permissionTitle, summarizeTool } from "./tools"
+import { exitCode, permissionTitle, summarizeTool } from "./tools"
 
 const project = "/Users/sam/Movies/Chop/Night Market"
 
@@ -58,6 +58,8 @@ describe("summarizeTool", () => {
       target: "video",
     })
     expect(summarizeTool("AskUserQuestion", {}, project).doing).toBe("Asking you")
+    expect(summarizeTool("TaskCreate", { subject: "Cut dead air" }, project).done).toBe("Updated its plan")
+    expect(summarizeTool("TaskStop", { task_id: "b1" }, project).done).toBe("Stopped a command")
   })
 
   it("still says something about tools it has never heard of", () => {
@@ -72,5 +74,18 @@ describe("permissionTitle", () => {
     expect(permissionTitle("Edit")).toBe("Chop wants to edit a file")
     expect(permissionTitle("WebFetch")).toBe("Chop wants to go online")
     expect(permissionTitle("mcp__figma__get_file")).toBe("Chop wants to use figma / get_file")
+  })
+})
+
+describe("exitCode", () => {
+  it("reads the status a shell command ended with", () => {
+    expect(exitCode("Bash", "Exit code 1\n/opt/homebrew/bin/ffmpeg\nwhisper not found")).toBe(1)
+    expect(exitCode("Bash", "Exit code 127")).toBe(127)
+  })
+
+  it("leaves real failures alone", () => {
+    expect(exitCode("Bash", "Command timed out after 2m")).toBeNull()
+    expect(exitCode("Edit", "Exit code 1\nString to replace not found")).toBeNull()
+    expect(exitCode("Bash", null)).toBeNull()
   })
 })
