@@ -42,6 +42,8 @@ interface AppState {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: "system",
+  paper: true,
+  koi: true,
   model: null,
   effort: null,
   permission: "edit",

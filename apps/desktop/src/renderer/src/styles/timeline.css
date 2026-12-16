@@ -1,0 +1,61 @@
+/* The timeline's ruler leans towards the pointer. */
+
+/* How far the ruler has leant: 0 at rest, 1 with the pointer on it. It is
+   registered as a number so that it can ease, which is all the settling is.
+   Following the pointer is not eased: each tick works out its own height from
+   where the pointer stands, so nothing is redrawn by hand as it moves. */
+@property --lean {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.ruler-ticks {
+  --lean: 0;
+  /* Where the pointer stands, in seconds. The timeline writes it; `--pps`
+     beside it is the zoom, so the place holds when the zoom changes. */
+  --lean-at: 0;
+  /* The swell is set in pixels, so it is the same shape at every zoom: how
+     wide the bell is (its standard deviation) and how tall its tallest tick.
+     The peak stops just under the labels and the playhead's head. */
+  --lean-reach: 26;
+  --tick-peak: 11;
+  transition: --lean 260ms cubic-bezier(0.3, 0, 0.15, 1);
+}
+.ruler-ticks[data-leaning] {
+  --lean: 1;
+  transition-duration: 110ms;
+}
+
+.ruler-tick {
+  /* `--x` is the tick's own place in pixels; `--rest` and `--ink` are how tall
+     and how dark its tier is when left alone. */
+  --away: calc((var(--x) - var(--lean-at) * var(--pps)) / var(--lean-reach));
+  /* The bell every tick near the pointer rises to, and a much narrower one
+     that inks the single tick the pointer is on. */
+  --bell: calc(var(--lean) * exp(-0.5 * var(--away) * var(--away)));
+  --point: calc(var(--lean) * exp(-12 * var(--away) * var(--away)));
+  position: absolute;
+  bottom: 2px;
+  width: 1.5px;
+  /* A tick never drops below its resting height, so the labelled ticks stand
+     where they always did and the bell rises through them. */
+  height: calc(max(var(--rest), var(--tick-peak) * var(--bell)) * 1px);
+  border-radius: 999px;
+  background: var(--foreground);
+  opacity: max(var(--ink), 0.5 * var(--bell) + 0.45 * var(--point));
+}
+.ruler-tick[data-tier="major"] {
+  --rest: 8;
+  --ink: 0.4;
+}
+.ruler-tick[data-tier="minor"] {
+  --rest: 4;
+  --ink: 0.2;
+}
+/* The finest ticks lie flat until the pointer is near, so the ruler at rest
+   is exactly as busy as it was without them. */
+.ruler-tick[data-tier="fine"] {
+  --rest: 0;
+  --ink: 0;
+}

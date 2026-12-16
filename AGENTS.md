@@ -162,6 +162,87 @@ this file is what to know before changing the code.
 - Tailwind note: clip colours are `bg-pigment-*`. `bg-clip-text` and friends are
   Tailwind's own background-clip utilities, which is how a text clip once lost
   its colour.
+- Settings (`components/dialogs/Settings.tsx`) is one window of tabs down the
+  left: General, Appearance, Claude Code, About. It keeps one size whichever
+  tab is open. A new setting is a `Row` or a `SwitchRow` in the tab it belongs
+  to, not a new section in a long list. When something Chop needs is missing it
+  opens on the tab that says so (`tabInTrouble`).
+
+## Motion
+
+Small movements that say what just happened. Each has one job; none of them
+decorates. Their styles are in `apps/desktop/src/renderer/src/styles/`
+(`transport.css`, `timeline.css`), imported by `styles.css`. Morphing icons, a
+rail of steps in the chat, a beam round the message box, dust on delete, clips
+that lift and tilt, a scissors pointer and dotted drop areas were all built,
+tried and taken out. Do not bring one back unasked.
+
+- Times roll only when they jump. `PlayheadTime` and `LengthTime`
+  (`components/Timecode.tsx`) roll a changed digit on a click, a step, Home or
+  End, or an undo, never during playback or a drag. A time's text is always
+  exactly its timecode, because the old digit is drawn by a pseudo-element
+  (`RollingText`).
+- Export says what it is doing and does not change colour
+  (`components/ExportButton.tsx`): a frame feeds out while it runs, then a tick
+  and "Exported" for two seconds. A failed or cancelled export is simply
+  Export again; the dialog says why.
+- The thumb of a segmented control moves by its two edges, the leading one
+  first, and settles with `--settle`. Overshoot stays at a few percent.
+- The ruler leans towards the pointer: ticks near it rise in a bell, with a
+  finer tier (`lib/ruler.ts`) that lies flat until then. The timeline only
+  writes where the pointer stands (`--lean-at`); each tick works out its own
+  height in CSS. Do not drive it from React state. Raise `RULER_HEIGHT` and
+  `--tick-peak` together or not at all.
+- Reduced motion: the global rule in `styles.css` shortens durations but not
+  delays, so anything staggered zeroes its own delays. Motion drawn by hand
+  asks `reducedMotion()` (`lib/motion.ts`).
+- In keyframes, write animated numbers plainly. A value built from `var()` or
+  `calc()` may not interpolate: it jumps at the halfway point.
+
+## Paper and koi
+
+The only two decorations. Both are on until switched off in Settings >
+Appearance (`paper` and `koi` in `AppSettings`), and the interface must be whole
+without them. Landscapes, reliefs, painted charms, dot pictures and an embossed
+mark were tried and taken out.
+
+- The paper (`styles/paper.css`) is the desk's: anything that should carry it
+  takes `data-desk`, and the panels stay flat. It is a tile made by
+  `art-src/paper/paper.py` from measurements of a reference, not a copy of it;
+  to change it, change the script and run it again. Its rules are unlayered on
+  purpose, so that no utility's `background` shorthand wipes the picture.
+- The koi (`components/chat/Koi.tsx`, `lib/koi.ts`, `styles/koi.css`) drift
+  behind an empty chat, printed through a dot screen (`lib/dots.ts`) on a grid
+  fixed to the panel, so dots never shimmer. A fish is a spine dragged after a
+  wandering head, and it is not an outline that gets filled: each dot works
+  out its tone from where it lies along the spine and how far off it
+  (`backTone`, `paint`), one sample per dot. Its marks are a seeded stepped
+  band broken into islands (`marksFor`), with a generator of their own so that
+  redrawing a coat never changes where a fish swims; fins and tail are fans.
+  Each has two coats (`COATS`), chosen by `--koi-paper`, because a dot picture
+  cannot simply be inverted: on the dark panel bright is a big dot, on paper
+  dark is. They choose somewhere to go in open water and only pass under the
+  words, the message box and the ideas (found by the `ideas` anchor), which
+  thin the dots round them; a fish mostly under them fades as a whole, and
+  where one fish lies over another the lower is held back round the upper. A
+  key in the message box is a tap: they dart away and drift back. When the
+  chat stops being empty they leave by the nearest edge and the canvas stops
+  drawing. While the panel changes size they are out of sight and nothing is
+  measured (`resized` in `Koi.tsx`); measuring as it slid moved the grid and
+  swapped the fish on the way. They are one dark grey throughout
+  (`--koi-ink`); other colours were tried and dropped. With reduced motion the
+  one still is taken at a moment when every fish is whole and clear of the
+  words. Their size, pitch, ink and where they keep to are the custom
+  properties at the top of the stylesheet; the fish and their lengths are in
+  `school()`.
+- The koi find what they swim round by name, not by reaching into it: the
+  greeting, the message box and the ideas call `artAnchor(name)` (`lib/art.ts`)
+  and the koi ask `useAnchor`. Their layer (`.art-layer`) sits behind the chat,
+  takes no pointer and is `aria-hidden`. Colours are read when drawing and again
+  when the theme changes, through `onThemeChange`: with reduced motion every
+  colour is a very short transition, and a reading taken as the class flips is
+  still the old theme's. The frame loop stops when they are at rest, hidden or
+  the window is in the background. They never use seal red.
 
 ## Checks
 

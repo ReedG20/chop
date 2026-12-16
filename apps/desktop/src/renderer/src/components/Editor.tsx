@@ -16,7 +16,6 @@ import { api } from "@/lib/api"
 import { closeProject, importMedia, showView, viewOf, watchable as canWatch, type View } from "@/lib/commands"
 import { useDrop } from "@/lib/drop"
 import { GAP, layout, STRIP_HEIGHT, TITLE_BAR, type Pane, type Rect } from "@/lib/layout"
-import { timecode } from "@/lib/time"
 import { useLinger } from "@/lib/useLinger"
 import { useFileDrag } from "@/lib/useFileDrag"
 import { useApp } from "@/store/app"
@@ -24,12 +23,14 @@ import { useEditor } from "@/store/editor"
 import { useView } from "@/store/view"
 
 import { ChatPanel } from "./chat/ChatPanel"
+import { ExportButton } from "./ExportButton"
 import { Preview } from "./preview/Preview"
 import { Segmented } from "./Segmented"
 import { MediaBin } from "./side/MediaBin"
 import { SidePanel } from "./side/SidePanel"
 import { Strip } from "./timeline/Strip"
 import { Timeline } from "./timeline/Timeline"
+import { PlayheadTime } from "./Timecode"
 import { Icon } from "./ui"
 
 /** How long panels take to move from one arrangement to the next. */
@@ -181,8 +182,7 @@ function Splitter({
 }
 
 function MiniTime() {
-  const playhead = useEditor((state) => state.playhead)
-  return <span className="font-mono text-xs">{timecode(playhead)}</span>
+  return <PlayheadTime className="font-mono text-xs" />
 }
 
 /**
@@ -291,8 +291,6 @@ function TitleBar({
   const name = useApp((state) => state.project?.name ?? "")
   const path = useApp((state) => state.project?.path ?? "")
   const root = useApp((state) => state.project?.composition.root ?? null)
-  const rendering = useApp((state) => state.render.status === "running")
-  const percent = useApp((state) => (state.render.status === "running" ? state.render.percent : 0))
   const openDialog = useApp((state) => state.openDialog)
 
   return (
@@ -325,9 +323,7 @@ function TitleBar({
       {/* On the right, how it is being looked at, and the way out. */}
       {mini && <MiniPlayer aspect={aspect} onSlot={onSlot} />}
       <ViewSwitch watchable={watchable} />
-      <Button className="no-drag px-4" data-testid="export" onClick={() => openDialog("export")}>
-        {rendering ? `Exporting ${Math.round(percent)}%` : "Export"}
-      </Button>
+      <ExportButton />
     </header>
   )
 }
@@ -393,6 +389,7 @@ export function Editor() {
   return (
     <div
       className="relative h-full overflow-hidden bg-background"
+      data-desk
       data-testid="editor"
       data-arrangement={arrangement}
       onDragOver={(event) => {

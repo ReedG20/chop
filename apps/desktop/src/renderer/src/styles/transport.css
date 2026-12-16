@@ -1,0 +1,106 @@
+/* Time, the view switch and Export. */
+
+:root {
+  /* Quick away, a hair past, then home: the view switch's thumb settles on this. */
+  --settle: linear(0, 0.256, 0.466, 0.634, 0.765, 0.863, 0.933, 0.981, 1.009, 1.024, 1.029, 1.03, 1.029, 1.027, 1.023, 1.018, 1.012, 1.008, 1.004, 1.001, 1);
+  --roll-ms: 240ms;
+  --roll-ease: cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+/* Rolling digits (`RollingText`). A changed column holds the new digit as its
+   text and draws the old one with `::before`, so the element's text is always
+   the new value, even mid-roll. Each column is clipped to its own line. */
+.roll-col {
+  position: relative;
+  display: inline-block;
+  clip-path: inset(0 -0.15em);
+}
+
+.roll-col > span {
+  display: inline-block;
+  animation: var(--roll-ms) var(--roll-ease) var(--roll-delay, 0ms) both;
+}
+
+.roll-col::before {
+  content: attr(data-prev);
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  animation: var(--roll-ms) var(--roll-ease) var(--roll-delay, 0ms) both;
+}
+
+/* Later: the new digit comes up from below and the old one leaves upwards. */
+.roll-col[data-roll="up"] > span {
+  animation-name: roll-in-up;
+}
+.roll-col[data-roll="up"]::before {
+  animation-name: roll-out-up;
+}
+.roll-col[data-roll="down"] > span {
+  animation-name: roll-in-down;
+}
+.roll-col[data-roll="down"]::before {
+  animation-name: roll-out-down;
+}
+
+@keyframes roll-in-up {
+  from {
+    transform: translateY(0.75em);
+    opacity: 0;
+    filter: blur(1px);
+  }
+}
+@keyframes roll-out-up {
+  to {
+    transform: translateY(-0.75em);
+    opacity: 0;
+    filter: blur(1px);
+  }
+}
+@keyframes roll-in-down {
+  from {
+    transform: translateY(-0.75em);
+    opacity: 0;
+    filter: blur(1px);
+  }
+}
+@keyframes roll-out-down {
+  to {
+    transform: translateY(0.75em);
+    opacity: 0;
+    filter: blur(1px);
+  }
+}
+
+/* Export, while it runs: a frame feeds out of the slot, again and again. */
+.feed-frame {
+  animation: feed 1.5s cubic-bezier(0.3, 0.7, 0, 1) infinite;
+}
+@keyframes feed {
+  0% {
+    transform: translateY(-14px);
+    opacity: 1;
+  }
+  55%,
+  78% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(2px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roll-col > span,
+  .roll-col::before {
+    animation-delay: 0s !important;
+  }
+  .jelly-thumb {
+    transition-delay: 0s !important;
+  }
+  .feed-frame {
+    animation: none;
+  }
+}

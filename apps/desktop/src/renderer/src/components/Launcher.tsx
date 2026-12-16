@@ -34,6 +34,7 @@ export function Launcher() {
   return (
     <div
       className="relative flex h-full bg-background p-(--panel-gap)"
+      data-desk
       data-testid="launcher"
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes("Files")) event.preventDefault()

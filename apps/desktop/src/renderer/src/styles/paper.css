@@ -1,0 +1,32 @@
+/*
+ * Paper (Settings > Appearance): the grain and fibres of a sheet of pale
+ * uncoated stock, laid into the fills that already exist. It is one tile that
+ * repeats without a seam, made by `art-src/paper/paper.py`; nothing is
+ * photographed.
+ *
+ * It is a property of a surface, not a layer over the window: the tile is
+ * blended into a fill's own colour, so whatever sits on that fill (text, a
+ * button, the preview's picture, a thumbnail) is untouched. By day the sheet
+ * is multiplied in, so it can only darken; at night a second tile is screened
+ * in, because on dark stock the fibres are the pale things.
+ *
+ * The desk the panels rest on carries it (`data-desk`); the panels stay flat.
+ * These rules are outside any layer on purpose, so that no utility's
+ * `background` shorthand puts the picture back to none.
+ */
+:root {
+  --paper-sheet: url("../assets/paper/paper-day.webp");
+  --paper-blend: multiply;
+  /* The tile is 2560 pixels across, so this is better than two of them to a CSS pixel: its fibres stay sharp. Smaller is finer. */
+  --paper-size: 1100px;
+}
+.dark {
+  --paper-sheet: url("../assets/paper/paper-night.webp");
+  --paper-blend: screen;
+}
+
+:root[data-paper] [data-desk] {
+  background-image: var(--paper-sheet);
+  background-size: var(--paper-size) var(--paper-size);
+  background-blend-mode: var(--paper-blend);
+}
