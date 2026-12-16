@@ -96,7 +96,13 @@ this file is what to know before changing the code.
 - The project's media and a message's attachments are different things and
   live in different places. Media is what the video is made from: it sits
   behind the Media button by the project's name (the same `MediaBin` the
-  editor's side panel shows), and files dropped on the window join it.
+  editor's side panel shows), and files dropped on the window join it. A
+  project that has only just been started (nothing said, nothing on the
+  timeline, the editor closed) lays that list out under the message box
+  instead, since bringing footage in is the likely first move; the Media
+  button is not shown until it steps back there. `lib/mediaPlace.ts` decides
+  which, and it is never both. There are no suggested prompts under the
+  message box.
   Attachments are files for Chop to look at with one message (a reference, a
   script, a screenshot): the + in the message box, a paste, or a drop on the
   message box. They are copied to `.chop/attachments/` and listed for Claude
@@ -153,10 +159,50 @@ this file is what to know before changing the code.
   `lib/trim.ts`). It is laid over the stage, not floated by the clip, and reads
   the original file from the preview server; the packaged CSP allows that with
   `media-src`.
+- The chat shows work, not commands. `components/chat/work.ts` turns each tool
+  call into what it is for the video ("Listening to take.mov", "Changing the
+  edit") and gathers every run of thinking and tool calls between two messages
+  into one block (`components/chat/Activity.tsx`). While Chop is at it the block
+  is a card: a doodle of the work in hand, what Chop last said to itself, and a
+  mark for each thing done. Afterwards it folds to one line. The steps are one
+  press away and the command and its output one more; never put a command on
+  the first level. A new kind of work gets a case in `describe` (with a test in
+  `work.test.ts`) and, if nothing fits, a doodle.
+- Ink is anything drawn by hand: doodles, the scribble Chop makes while it
+  thinks, the plus on "New project", the line under the greeting, the garden on
+  the launcher.
+  Sketches are plain points (`lib/ink/doodles.ts`, `lib/ink/paths.ts`),
+  `lib/ink/press.ts` draws each one once with p5.brush on a hidden WebGL canvas
+  into a strip of frames, and `components/ink.tsx` shows the strip as a CSS mask
+  in the colour of the text around it. Nothing is drawn live: p5.brush is
+  handsome and slow. A drawing boils (`live`) only while the thing it stands
+  for is happening or under the pointer, at about seven frames a second; do not
+  raise that. The one thing that boils all the time is the garden in the
+  launcher's bottom right corner (`components/Garden.tsx`): black ink, planted
+  from a seed with mixed pens, sizes and leans, a few plants at a time so the
+  window opens first. Do not leave any other ink boiling on a screen at rest.
+  Ink is meant to be seen: keep lines heavy enough to read at their size
+  (`weightFor` in `ink.tsx`). Where there is no WebGL the same sketch is drawn
+  as plain SVG.
+- Hand-made does not only mean ink. The other touches, each with one job:
+  - In what Chop writes, a plain list has its dashes put in by hand (`Dash`)
+    and a break is a line drawn across (`Ruled`). Numbered lists, tables and
+    code stay typeset.
+  - Corners. While files are held over the window, corners are drawn round
+    where they will land (`Corners`), and boil for as long as the drop is on
+    its way.
+  Keep these out of the editor's working parts: the timeline, the inspector
+  and the preview are exact, and that is the contrast that makes the rest
+  read as hand-made.
+- Ink carries no meaning on its own: a doodle sits next to words that say the
+  same thing, and is hidden from screen readers. Icons on controls stay
+  Hugeicons through `Icon`; doodles are for what Chop is doing and for the few
+  places the app greets someone.
 - Type is Allo with `font-variation-settings: "ROND" 28`. Do not raise the
   roundness towards its maximum.
 - Seal red is reserved for the playhead, the send button, the working indicator
-  and the mark. Primary buttons are ink.
+  (the doodle of what Chop is doing right now) and the mark. Primary buttons
+  are ink.
 - Words in the interface describe what the person sees ("clip", "lane", "Chop"),
   never the machinery ("element", "track index", "the SDK").
 - Tailwind note: clip colours are `bg-pigment-*`. `bg-clip-text` and friends are
@@ -201,7 +247,8 @@ tried and taken out. Do not bring one back unasked.
 
 ## Paper and koi
 
-The only two decorations. Both are on until switched off in Settings >
+The only two decorations (ink, under Interface, is Chop's own hand rather than
+decoration). Both are on until switched off in Settings >
 Appearance (`paper` and `koi` in `AppSettings`), and the interface must be whole
 without them. Landscapes, reliefs, painted charms, dot pictures and an embossed
 mark were tried and taken out.

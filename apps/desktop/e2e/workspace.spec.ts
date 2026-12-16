@@ -26,20 +26,23 @@ test("opens a new project as a conversation and brings the preview in when there
   await expect(page.getByTestId("view-watch")).toHaveCount(0)
   await expect(page.getByTestId("view-edit")).toBeVisible()
 
-  // The project's media has its own place by the project's name, not in the message box.
+  // Before anything is made, the project's media is laid out under the message box, and
+  // nowhere else: not in the message box, and not yet behind a button in the title bar.
+  const media = page.getByTestId("media-under-message")
+  await expect(media.getByTestId("import-media")).toBeVisible()
+  await expect(page.getByTestId("media-button")).toHaveCount(0)
+  const box = (await page.getByTestId("composer").boundingBox())!
+  expect((await media.boundingBox())!.y).toBeGreaterThan(box.y + box.height)
   await page.evaluate((files) => (window as any).chop.invoke("project:import", files), [MEDIA.street, MEDIA.drums])
-  await expect(page.getByTestId("media-button")).toHaveText(/Media\s*2/)
-  await page.getByTestId("composer").fill("Open with")
-  await page.getByTestId("media-button").click()
-  const media = page.getByTestId("media-popover")
   await expect(media.getByTestId("media-item")).toHaveCount(2)
+  await expect(page.getByTestId("media-popover")).toHaveCount(0)
   // From there a file can be named in the message.
+  await page.getByTestId("composer").fill("Open with")
   const street = media.getByTestId("media-item").filter({ hasText: "street.mp4" })
   await street.hover()
   await street.getByTestId("mention-media").click()
   await expect(page.getByTestId("composer")).toHaveValue("Open with street.mp4 ")
   await expect(page.getByTestId("composer")).toBeFocused()
-  await expect(media).toHaveCount(0)
 
   // A file attached to the message goes with the message, and is not added to the project's media.
   await page.getByTestId("attach-input").setInputFiles([MEDIA.notes, MEDIA.poster])
@@ -87,6 +90,13 @@ test("opens a new project as a conversation and brings the preview in when there
   // The chat keeps the larger share.
   expect(chat.width).toBeGreaterThan(400)
   await expect(page.getByTestId("greeting")).toContainText("What should change?")
+  // With something made, the media steps back to its place by the project's name.
+  await expect(page.getByTestId("media-under-message")).toHaveCount(0)
+  await expect(page.getByTestId("media-button")).toHaveText(/Media\s*2/)
+  await page.getByTestId("media-button").click()
+  await expect(page.getByTestId("media-popover").getByTestId("media-item")).toHaveCount(2)
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("media-popover")).toHaveCount(0)
   // Watching is now one of the places to be, and where the window is.
   await expect(page.getByTestId("view-watch")).toHaveAttribute("aria-checked", "true")
 

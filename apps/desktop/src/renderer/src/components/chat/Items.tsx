@@ -1,7 +1,7 @@
-import { memo, useState } from "react"
+import { createContext, memo, useContext } from "react"
 import Markdown from "react-markdown"
 import remarkGfm from "remark-gfm"
-import { ArrowRight01Icon, PlayIcon } from "@hugeicons/core-free-icons"
+import { PlayIcon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
@@ -13,13 +13,40 @@ import { watchFromStart } from "@/lib/commands"
 import { duration } from "@/lib/time"
 import { useApp } from "@/store/app"
 
+import { Dash, Ruled } from "../ink"
 import { Icon } from "../ui"
 import { AttachmentChip } from "./Attachments"
-import { exitCode, summarizeTool } from "./tools"
 
 const PLUGINS = [remarkGfm]
 
+/** Whether the list being drawn is a numbered one; its items count for themselves. */
+const Numbered = createContext(false)
+
+interface Drawn {
+  children?: React.ReactNode
+  className?: string
+  node?: { position?: { start: { line: number } } }
+}
+
 const COMPONENTS = {
+  ul({ children, className }: Drawn) {
+    return (
+      <Numbered.Provider value={false}>
+        <ul className={className}>{children}</ul>
+      </Numbered.Provider>
+    )
+  },
+  ol({ children, className }: Drawn) {
+    return (
+      <Numbered.Provider value={true}>
+        <ol className={className}>{children}</ol>
+      </Numbered.Provider>
+    )
+  },
+  li: Item,
+  hr() {
+    return <Ruled className="prose-rule" />
+  },
   a({ href, children }: { href?: string; children?: React.ReactNode }) {
     return (
       <a
@@ -37,6 +64,19 @@ const COMPONENTS = {
   },
 }
 
+/** One thing in a list. In a plain list it gets a dash put in by hand in place of a bullet. */
+function Item({ children, className, node }: Drawn) {
+  const numbered = useContext(Numbered)
+  // A box to tick is its own mark.
+  const dashed = !numbered && !className?.includes("task-list-item")
+  return (
+    <li className={className} data-dashed={dashed || undefined}>
+      {dashed && <Dash seed={node?.position?.start.line ?? 0} className="prose-dash" />}
+      {children}
+    </li>
+  )
+}
+
 const AssistantText = memo(function AssistantText({ text }: { text: string }) {
   return (
     <div className="prose-chat selectable">
@@ -46,40 +86,6 @@ const AssistantText = memo(function AssistantText({ text }: { text: string }) {
     </div>
   )
 })
-
-function Disclosure({
-  summary,
-  children,
-  defaultOpen = false,
-  canOpen = true,
-}: {
-  summary: React.ReactNode
-  children: React.ReactNode
-  defaultOpen?: boolean
-  canOpen?: boolean
-}) {
-  const [open, setOpen] = useState(defaultOpen)
-  return (
-    <div>
-      <button
-        disabled={!canOpen}
-        aria-expanded={canOpen ? open : undefined}
-        onClick={() => setOpen((value) => !value)}
-        className="group flex max-w-full items-center gap-1 rounded-md text-left text-sm text-muted-foreground outline-none enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-      >
-        <span className="flex min-w-0 items-baseline gap-2">{summary}</span>
-        {canOpen && (
-          <Icon
-            icon={ArrowRight01Icon}
-            size={14}
-            className={cn("shrink-0 opacity-0 transition-transform group-hover:opacity-100", open && "rotate-90 opacity-100")}
-          />
-        )}
-      </button>
-      {open && canOpen && children}
-    </div>
-  )
-}
 
 /**
  * Something the person said. A queued one is waiting for the turn in progress
@@ -109,70 +115,6 @@ export function UserMessage({ item, queued = false }: { item: Extract<ThreadItem
         item.context && <div className="pr-1.5 text-xs text-muted-foreground">{item.context}</div>
       )}
     </div>
-  )
-}
-
-function ToolRow({ item }: { item: Extract<ThreadItem, { kind: "tool" }> }) {
-  const projectPath = useApp((state) => state.project?.path ?? "")
-  const summary = summarizeTool(item.name, item.input, projectPath)
-  const running = item.status === "running"
-  const code = item.status === "error" ? exitCode(item.name, item.result) : null
-  const failed = (item.status === "error" && code === null) || item.status === "denied"
-  const body = [summary.detail, item.result].filter(Boolean).join("\n\n")
-  return (
-    <Disclosure
-      canOpen={body.length > 0}
-      summary={
-        <>
-          <span
-            aria-hidden
-            className={cn(
-              "size-1.5 shrink-0 self-center rounded-[2px]",
-              running ? "seal-working bg-seal" : failed ? "bg-seal" : "bg-muted-foreground/45"
-            )}
-          />
-          <span className="shrink-0">
-            {item.status === "denied" ? "Not allowed:" : running ? summary.doing : summary.done}
-          </span>
-          {summary.target && (
-            <span className={cn("truncate text-foreground/80", summary.code && "font-mono text-xs")}>
-              {summary.target}
-            </span>
-          )}
-          {failed && item.status === "error" && <span className="shrink-0 text-seal">didn't work</span>}
-          {code !== null && <span className="shrink-0 text-muted-foreground">exit code {code}</span>}
-        </>
-      }
-    >
-      <pre className="selectable mt-2 mb-1 max-h-56 overflow-auto rounded-xl bg-muted p-3 font-mono text-2xs leading-relaxed whitespace-pre-wrap">
-        {body}
-      </pre>
-    </Disclosure>
-  )
-}
-
-function Thinking({ item }: { item: Extract<ThreadItem, { kind: "thinking" }> }) {
-  const hasText = item.text.trim().length > 0
-  return (
-    <Disclosure
-      canOpen={hasText}
-      summary={
-        <>
-          <span
-            aria-hidden
-            className={cn(
-              "size-1.5 shrink-0 self-center rounded-[2px]",
-              item.streaming ? "seal-working bg-seal" : "bg-muted-foreground/45"
-            )}
-          />
-          <span>{item.streaming ? "Thinking" : "Thought it through"}</span>
-        </>
-      }
-    >
-      <div className="selectable mt-2 mb-1 rounded-xl bg-muted p-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-        {item.text.trim()}
-      </div>
-    </Disclosure>
   )
 }
 
@@ -210,9 +152,9 @@ export const ThreadItemView = memo(function ThreadItemView({
         </div>
       ) : null
     case "thinking":
-      return <Thinking item={item} />
     case "tool":
-      return <ToolRow item={item} />
+      // Work is shown a block at a time, by `ActivityBlock`.
+      return null
     case "notice":
       return (
         <div

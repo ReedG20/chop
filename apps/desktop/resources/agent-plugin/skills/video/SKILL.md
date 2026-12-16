@@ -18,6 +18,7 @@ Every element with a `data-start` is a clip on their timeline. They can select, 
 - **Change the file in place.** A script is a fine way to write a first draft with many similar elements (caption groups, a run of cuts), but once the person has the file, make each later change as an edit to the file as it now stands. Never regenerate it from your script: the script doesn't know what they changed, and your scratchpad doesn't outlive the session.
 - **Don't link clips with `data-link`.** Chop does not move linked clips together yet. Keep a video's sound on the `<video>` (`data-has-audio="true"`) unless they need it on its own track.
 - A scene mounted from another file (`data-composition-src`) is one clip on their timeline. They can retime the scene as a whole, not what is inside it.
+- **They watch you work as steps, not commands.** The chat names what each thing you do is for ("Listening to interview.mov", "Finding the pauses", "Changing the edit") and keeps the command itself out of sight. Give every Bash call a short `description` in those words, starting with the `-ing` form of a verb and naming the media file it is about, and keep one job to a command where you can.
 
 ## The contract
 

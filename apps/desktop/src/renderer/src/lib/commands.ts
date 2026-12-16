@@ -8,6 +8,7 @@ import { composition, fps, selectedClips, useEditor } from "@/store/editor"
 import { useView } from "@/store/view"
 
 import { api } from "./api"
+import { mediaIsUnderMessage } from "./mediaPlace"
 
 /**
  * Every action the editor offers, in one place, so the menu bar, the keyboard
@@ -144,8 +145,9 @@ export async function importMedia(paths?: string[]): Promise<MediaAsset[]> {
   }
   if (result.assets.length > 0) {
     // Show where it landed: the editor's media tab, or the project's media in the title bar.
+    // Under the message box of a new project it is already in view.
     useEditor.setState({ side: "media" })
-    if (!useView.getState().editing) useView.getState().setMediaOpen(true)
+    if (!useView.getState().editing && !mediaIsUnderMessage()) useView.getState().setMediaOpen(true)
   }
   return result.assets
 }
