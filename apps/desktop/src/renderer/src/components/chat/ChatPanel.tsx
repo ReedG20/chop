@@ -10,6 +10,7 @@ import {
 } from "@workspace/ui/components/dropdown-menu"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { artAnchor } from "@/lib/art"
 import { relativeTime } from "@/lib/time"
 import { useLinger } from "@/lib/useLinger"
 import { useApp } from "@/store/app"
@@ -19,6 +20,7 @@ import { ToolchainStatus } from "../ToolchainStatus"
 import { Icon, IconButton, Seal } from "../ui"
 import { Composer } from "./Composer"
 import { ThreadItemView, UserMessage } from "./Items"
+import { Koi } from "./Koi"
 import { Requests } from "./Requests"
 
 function History() {
@@ -91,7 +93,7 @@ function Greeting() {
   // A project with something in it is past "what are we making".
   const hasClips = useApp((state) => (state.project?.composition.clips.length ?? 0) > 0)
   return (
-    <div className="flex flex-1 flex-col justify-end pb-4 pl-1.5" data-testid="greeting">
+    <div ref={artAnchor("greeting")} className="flex flex-1 flex-col justify-end pb-4 pl-1.5" data-testid="greeting">
       <Seal size={38} />
       <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em] @max-[520px]/chat:mt-4 @max-[520px]/chat:text-xl">
         {hasClips ? "What should change?" : "What are we making?"}
@@ -111,6 +113,7 @@ function Ideas({ shown }: { shown: boolean }) {
   const hasClips = useApp((state) => (state.project?.composition.clips.length ?? 0) > 0)
   return (
     <div
+      ref={artAnchor("ideas")}
       className={cn(
         "mx-auto grid w-full max-w-[720px] gap-1.5 pt-1 transition-opacity duration-200 @min-[600px]/chat:grid-cols-3",
         !shown && "opacity-0"
@@ -164,6 +167,7 @@ export function ChatPanel() {
 
   const items = thread?.items ?? []
   const busy = thread ? thread.status !== "idle" : false
+  const koi = useApp((state) => state.settings.koi)
   const blocked = claude === "missing" || claude === "signed-out" || claude === "error"
   // An empty chat holds the message box in the middle, with places to start under it.
   const empty = !loading && items.length === 0 && !busy
@@ -204,7 +208,18 @@ export function ChatPanel() {
         </div>
       </div>
 
-      <div className={cn("flex min-h-0 flex-1 flex-col transition-opacity duration-200", loading && "opacity-0")}>
+      <div
+        className={cn(
+          "relative isolate flex min-h-0 flex-1 flex-col transition-opacity duration-200",
+          loading && "opacity-0"
+        )}
+      >
+        {/* Behind everything here, and it takes no clicks. It stays after the first message, to be seen to leave. */}
+        {koi && (
+          <div className="art-layer" aria-hidden>
+            <Koi empty={empty} />
+          </div>
+        )}
         {/* In a short window the greeting keeps its room and the ideas under the box give way. */}
         <div className={cn("relative flex min-h-0 flex-1 basis-0 flex-col", empty && "min-h-[min(224px,46%)]")}>
           <div

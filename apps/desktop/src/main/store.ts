@@ -19,6 +19,8 @@ interface StoredRecent {
 function defaults(): AppSettings {
   return {
     theme: "system",
+    paper: true,
+    koi: true,
     model: null,
     effort: null,
     permission: "edit",
@@ -89,6 +91,8 @@ function sanitize(settings: AppSettings): AppSettings {
     theme: ["system", "light", "dark"].includes(settings.theme)
       ? settings.theme
       : fallback.theme,
+    paper: settings.paper !== false,
+    koi: settings.koi !== false,
     model: typeof settings.model === "string" && settings.model ? settings.model : null,
     effort: typeof settings.effort === "string" && settings.effort ? settings.effort : null,
     permission: ["ask", "edit", "full"].includes(settings.permission)

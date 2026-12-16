@@ -323,15 +323,24 @@ test("moves the playhead from the ruler and selects with a box in the lanes", as
   await page.mouse.move(x(4), ruler.y + ruler.height / 2)
   await expect(page.getByTestId("ghost-playhead")).toContainText("0:04.00")
   expect((await chop.snapshot()).playhead).toBe(2)
+  // The ruler leans towards the pointer: the ticks under it stand taller than any do at rest.
+  const tallestTick = () =>
+    page
+      .getByTestId("ruler-ticks")
+      .evaluate((ticks) =>
+        Math.max(...Array.from(ticks.querySelectorAll(".ruler-tick"), (tick) => tick.getBoundingClientRect().height))
+      )
+  await expect.poll(tallestTick).toBeGreaterThan(10)
   // Near the end of a clip it is drawn to the cut.
   await page.mouse.move(x(6) + 3, ruler.y + ruler.height / 2)
   await expect(page.getByTestId("ghost-playhead")).toContainText("0:06.00")
   await page.mouse.down()
   await page.mouse.up()
   await expect.poll(async () => (await chop.snapshot()).playhead).toBe(6)
-  // Off the ruler there is no ghost.
+  // Off the ruler there is no ghost, and the ticks settle back.
   await page.mouse.move(x(4), street.y + street.height / 2)
   await expect(page.getByTestId("ghost-playhead")).toHaveCount(0)
+  await expect.poll(tallestTick).toBe(8)
 
   // A click in a gap lets go of the selection and leaves the playhead alone.
   await chop.clipLocator("street").click()

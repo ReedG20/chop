@@ -16,6 +16,10 @@ export type PermissionLevel = "ask" | "edit" | "full"
 
 export interface AppSettings {
   theme: ThemeSetting
+  /** The desk the panels rest on has the grain and fibres of a sheet of paper. */
+  paper: boolean
+  /** Koi drift behind a chat with nothing said in it yet. */
+  koi: boolean
   /** A model value from the Claude Code model list, or null for its default. */
   model: string | null
   effort: string | null

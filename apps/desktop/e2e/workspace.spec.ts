@@ -254,3 +254,35 @@ test("opens the timeline at a scale that fits where it lands, and keeps one the 
   expect((await editor()).pxPerSecond).toBeCloseTo(chosen.pxPerSecond, 3)
   expect((await editor()).fit).toBe(false)
 })
+
+test("keeps settings in tabs, and switches the paper and the koi off and on", async ({ chop }) => {
+  const { page } = chop
+  await chop.newProject("Settings", { editor: false })
+  const paper = () => page.evaluate(() => document.documentElement.hasAttribute("data-paper"))
+  const open = () => page.evaluate(() => (window as any).__chop.useApp.getState().openDialog("settings"))
+  const dialog = page.getByTestId("settings-dialog")
+
+  // Both are on until someone says otherwise.
+  await expect(page.getByTestId("koi")).toHaveCount(1)
+  expect(await paper()).toBe(true)
+
+  await open()
+  await page.getByTestId("settings-tab-appearance").click()
+  const size = await dialog.boundingBox()
+  await page.getByTestId("setting-koi").click()
+  await expect(page.getByTestId("koi")).toHaveCount(0)
+  await page.getByTestId("setting-paper").click()
+  await expect.poll(paper).toBe(false)
+
+  // The arrow keys go from tab to tab, and the window stays the size it is.
+  await page.getByTestId("settings-tab-appearance").focus()
+  await page.keyboard.press("ArrowDown")
+  await expect(page.getByTestId("settings-tab-claude")).toBeFocused()
+  await expect(page.getByTestId("settings-tab-claude")).toHaveAttribute("aria-selected", "true")
+  await expect(dialog.getByLabel("Path to claude")).toBeVisible()
+  expect(await dialog.boundingBox()).toEqual(size)
+
+  await page.keyboard.press("ArrowUp")
+  await page.getByTestId("setting-koi").click()
+  await expect(page.getByTestId("koi")).toHaveCount(1)
+})

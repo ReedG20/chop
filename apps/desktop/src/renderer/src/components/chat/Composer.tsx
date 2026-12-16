@@ -15,6 +15,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import type { PermissionLevel } from "@shared/types"
 
+import { artAnchor } from "@/lib/art"
 import { useDrop } from "@/lib/drop"
 import { useFileDrag } from "@/lib/useFileDrag"
 import { useApp } from "@/store/app"
@@ -224,6 +225,7 @@ export function Composer({ disabled }: { disabled: boolean }) {
     <div className="flex flex-col gap-1.5">
       <SelectionChip />
       <div
+        ref={artAnchor("message-box")}
         data-testid="message-box"
         className={cn(
           "relative rounded-[22px] bg-muted transition-shadow focus-within:ring-2 focus-within:ring-foreground/15",

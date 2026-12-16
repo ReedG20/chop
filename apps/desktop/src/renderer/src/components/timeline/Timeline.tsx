@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 
 import {
+  clamp,
   EPSILON,
   nearestFreeStart,
   quantize,
@@ -36,7 +37,8 @@ import {
   splitAtPlayhead,
 } from "@/lib/commands"
 import { ASSET_MIME, assetForSrc, clipSeconds, draggedAsset } from "@/lib/media"
-import { rulerLabel, rulerStep, timecode } from "@/lib/time"
+import { rulerScale, rulerTicks } from "@/lib/ruler"
+import { rulerLabel, timecode } from "@/lib/time"
 import { useTrim } from "@/lib/trim"
 import { useApp } from "@/store/app"
 import { useChat } from "@/store/chat"
@@ -112,7 +114,13 @@ interface Ghost {
   kind: MediaAsset["kind"]
 }
 
-function Ruler({
+/**
+ * The ruler's labels and ticks. Each tick carries its own place as `--x`, and
+ * from that and where the pointer stands works out, in `styles/timeline.css`,
+ * how far to rise towards it. So the swell under the pointer costs no drawing
+ * here: this only changes when the view scrolls or the zoom does.
+ */
+const Ruler = memo(function Ruler({
   pxPerSecond,
   viewLeft,
   viewWidth,
@@ -123,38 +131,44 @@ function Ruler({
   viewWidth: number
   length: number
 }) {
-  const step = rulerStep(pxPerSecond)
-  const divisions = step <= 1 / 30 + EPSILON ? 1 : step <= 0.1 + EPSILON ? 3 : 5
-  const minor = step / divisions
+  const scale = rulerScale(pxPerSecond)
+  const { step } = scale
   const first = Math.max(0, Math.floor((viewLeft - TIMELINE_ORIGIN) / pxPerSecond / step) - 1)
   const last = Math.ceil((viewLeft + viewWidth) / pxPerSecond / step) + 1
-  const ticks = []
+  const labels = []
   for (let index = first; index <= last; index++) {
     const time = index * step
-    ticks.push(
+    labels.push(
       // Labels sit above, ticks hang below: neither ever crosses the other.
-      <div key={index} className="absolute top-0 h-full" style={{ left: time * pxPerSecond }}>
-        <span
-          className={cn(
-            "absolute top-[7px] left-0 font-mono text-2xs leading-none whitespace-nowrap",
-            time > length + EPSILON ? "text-muted-foreground/45" : "text-muted-foreground"
-          )}
-        >
-          {rulerLabel(time, step)}
-        </span>
-        <div className="absolute bottom-[3px] left-0 h-[8px] w-[1.5px] rounded-full bg-foreground/40" />
-        {Array.from({ length: divisions - 1 }, (_, i) => (
-          <div
-            key={i}
-            className="absolute bottom-[3px] h-[4px] w-[1.5px] rounded-full bg-foreground/20"
-            style={{ left: (i + 1) * minor * pxPerSecond }}
-          />
-        ))}
-      </div>
+      <span
+        key={index}
+        className={cn(
+          "absolute top-[7px] font-mono text-2xs leading-none whitespace-nowrap",
+          time > length + EPSILON ? "text-muted-foreground/45" : "text-muted-foreground"
+        )}
+        style={{ left: time * pxPerSecond }}
+      >
+        {rulerLabel(time, step)}
+      </span>
     )
   }
-  return <>{ticks}</>
-}
+  return (
+    <>
+      {labels}
+      {rulerTicks(scale, first * step, last * step).map((tick) => {
+        const x = tick.time * pxPerSecond
+        return (
+          <div
+            key={tick.index}
+            className="ruler-tick"
+            data-tier={tick.tier}
+            style={{ left: x, "--x": x } as CSSProperties}
+          />
+        )
+      })}
+    </>
+  )
+})
 
 /** The playhead: a seal-red bar with a stamp-shaped head in the ruler. */
 function Playhead({ height }: { height: number }) {
@@ -243,6 +257,9 @@ export function Timeline({
   const anchor = useRef<{ time: number; x: number } | null>(null)
   const previousZoom = useRef(pxPerSecond)
   const placed = useRef(false)
+  /** The ruler's ticks, which lean towards the pointer. */
+  const ticks = useRef<HTMLDivElement>(null)
+  const leaning = useRef(false)
   const [view, setView] = useState({ left: 0, width: 0 })
   const [draft, setDraft] = useState<Draft | null>(null)
   const [guide, setGuide] = useState<number | null>(null)
@@ -288,6 +305,29 @@ export function Timeline({
     return Math.max(0, Math.floor((clientY - rect.top + node.scrollTop - RULER_HEIGHT) / TRACK_HEIGHT))
   }, [])
 
+  /**
+   * Leans the ruler's ticks towards the pointer, or lets them settle when
+   * there is none. It only says where the pointer stands; each tick works out
+   * its own height from that, so nothing here is drawn again as it moves.
+   */
+  const lean = useCallback(
+    (clientX: number | null): void => {
+      const node = ticks.current
+      if (!node) return
+      if (clientX === null) {
+        if (leaning.current) node.removeAttribute("data-leaning")
+        leaning.current = false
+        return
+      }
+      // It keeps to the composition, as the ghost and the playhead it follows do.
+      const at = clamp(timeAt(clientX), 0, latest.current.composition.duration)
+      node.style.setProperty("--lean-at", at.toFixed(4))
+      if (!leaning.current) node.setAttribute("data-leaning", "")
+      leaning.current = true
+    },
+    [timeAt]
+  )
+
   /* ---------------------------------------------------------------- */
   /* Scrolling and zoom                                                 */
   /* ---------------------------------------------------------------- */
@@ -316,8 +356,11 @@ export function Timeline({
     }
     const observer = new ResizeObserver(schedule)
     observer.observe(node)
-    // What was under the pointer has scrolled away from it.
-    const forget = (): void => useHover.setState({ time: null })
+    // What was under the pointer has scrolled away from it. A scrub's lean stays: it is with the playhead.
+    const forget = (): void => {
+      useHover.setState({ time: null })
+      if (gesture.current?.kind !== "scrub") lean(null)
+    }
     node.addEventListener("scroll", schedule, { passive: true })
     node.addEventListener("scroll", forget, { passive: true })
     read()
@@ -328,7 +371,7 @@ export function Timeline({
       forget()
       cancelAnimationFrame(raf)
     }
-  }, [])
+  }, [lean])
 
   // The editor opens on the whole composition, or where the person left it if
   // they had set their own scale. The panel may still be growing into place, so
@@ -476,6 +519,7 @@ export function Timeline({
     if (current.kind === "scrub") {
       edgeScroll(event.clientX)
       useEditor.getState().seek(scrubTime(event.clientX, bypass), "drag")
+      lean(event.clientX)
       return
     }
 
@@ -576,6 +620,8 @@ export function Timeline({
 
     if (current.kind === "scrub") {
       editor.seek(scrubTime(event.clientX, event.altKey), "commit")
+      // Let go over the ruler, it goes on leaning; anywhere else it settles.
+      lean(overRuler(event.clientX, event.clientY) ? event.clientX : null)
       return
     }
 
@@ -625,6 +671,7 @@ export function Timeline({
     endGesture()
     setDraft(null)
     setMarquee(null)
+    lean(null)
     if (current?.kind === "marquee") useEditor.getState().select(current.base)
     return current
   }
@@ -700,6 +747,7 @@ export function Timeline({
       // The ruler is where the playhead is moved.
       editor.seek(scrubTime(event.clientX, event.altKey), "drag")
       beginGesture({ kind: "scrub" })
+      lean(event.clientX)
       return
     }
     // Anywhere else is about clips: a click lets go of them, a drag draws a box around some.
@@ -716,17 +764,29 @@ export function Timeline({
     })
   }
 
-  function onHover(event: React.PointerEvent): void {
+  function overRuler(clientX: number, clientY: number): boolean {
     const node = scroller.current
-    if (!node) return
+    if (!node) return false
     const rect = node.getBoundingClientRect()
-    const over =
-      event.buttons === 0 &&
-      !gesture.current &&
-      event.clientY <= rect.top + RULER_HEIGHT &&
-      event.clientX <= rect.left + node.clientWidth
+    return (
+      clientY >= rect.top &&
+      clientY <= rect.top + RULER_HEIGHT &&
+      clientX >= rect.left &&
+      clientX <= rect.left + node.clientWidth
+    )
+  }
+
+  function onHover(event: React.PointerEvent): void {
+    const over = event.buttons === 0 && !gesture.current && overRuler(event.clientX, event.clientY)
     const time = over ? scrubTime(event.clientX, event.altKey) : null
     if (useHover.getState().time !== time) useHover.setState({ time })
+    // A scrub leans the ruler itself, wherever the pointer has got to.
+    if (gesture.current?.kind !== "scrub") lean(over ? event.clientX : null)
+  }
+
+  function onLeave(): void {
+    useHover.setState({ time: null })
+    if (gesture.current?.kind !== "scrub") lean(null)
   }
 
   /* ---------------------------------------------------------------- */
@@ -820,7 +880,7 @@ export function Timeline({
               className="relative min-h-0 flex-1 overflow-auto overscroll-none outline-none"
               onPointerDown={onBackgroundPointerDown}
               onPointerMove={onHover}
-              onPointerLeave={() => useHover.setState({ time: null })}
+              onPointerLeave={onLeave}
               onDragOver={onDragOver}
               onDragLeave={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setGhost(null)
@@ -839,7 +899,12 @@ export function Timeline({
               style={{ height: RULER_HEIGHT }}
               data-testid="ruler"
             >
-              <div className="absolute inset-y-0" style={{ left: TIMELINE_ORIGIN }}>
+              <div
+                ref={ticks}
+                className="ruler-ticks absolute inset-y-0"
+                style={{ left: TIMELINE_ORIGIN, "--pps": pxPerSecond } as CSSProperties}
+                data-testid="ruler-ticks"
+              >
                 <Ruler
                   pxPerSecond={pxPerSecond}
                   viewLeft={view.left}

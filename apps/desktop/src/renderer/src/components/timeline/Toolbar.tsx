@@ -28,12 +28,12 @@ import {
   toggleSnapping,
   undo,
 } from "@/lib/commands"
-import { timecode } from "@/lib/time"
 import { useApp } from "@/store/app"
 import { useChat } from "@/store/chat"
 import { MAX_ZOOM, MIN_ZOOM, useEditor } from "@/store/editor"
 import { useView } from "@/store/view"
 
+import { LengthTime, PlayheadTime } from "../Timecode"
 import { Icon, IconButton } from "../ui"
 
 export function Issues() {
@@ -83,12 +83,13 @@ export function Issues() {
 }
 
 function Timecode() {
-  const playhead = useEditor((state) => state.playhead)
-  const length = useApp((state) => state.project?.composition.duration ?? 0)
   return (
     <div className="pl-1.5 font-mono text-sm whitespace-nowrap" data-testid="timecode">
-      <span className="font-medium">{timecode(playhead)}</span>
-      <span className="text-muted-foreground @max-[700px]/toolbar:hidden"> / {timecode(length)}</span>
+      <PlayheadTime className="font-medium" />
+      <span className="text-muted-foreground @max-[700px]/toolbar:hidden">
+        {" / "}
+        <LengthTime />
+      </span>
     </div>
   )
 }

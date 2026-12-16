@@ -1,0 +1,71 @@
+/*
+ * The koi behind an empty chat (components/chat/Koi.tsx): fish printed in ink
+ * dots on a grid fixed to the panel. The canvas draws them; the numbers here
+ * say where they keep to, how large they are and how strong the ink is, so a
+ * different placement is one line.
+ */
+@layer components {
+  /*
+   * The layer they swim in. It fills its positioned parent, sits behind that
+   * parent's own content (the parent is `isolate`) and never takes the pointer.
+   */
+  .art-layer {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .koi {
+    /* The space between dots, in pixels. Coarse enough that across a whole panel the dots still read as dots. */
+    --koi-pitch: 4.5;
+    /* The same in the column beside the editor, where the fish are smaller and need a finer screen to stay fish. */
+    --koi-pitch-narrow: 3.2;
+    /* How large the fish are: 1 is a biggest fish about a third of a full window long. */
+    --koi-scale: 0.88;
+    /* The middle of the water they keep to and how far they roam from it each way, as shares of the panel. */
+    --koi-home-x: 0.5;
+    --koi-home-y: 0.5;
+    --koi-roam-x: 0.5;
+    --koi-roam-y: 0.5;
+    /* How strong the ink is, and how large the dots are drawn. Words are full strength; these are behind them. */
+    --koi-ink: 0.56;
+    --koi-gain: 0.92;
+    /* Which picture of a fish is drawn: 1 is ink on paper (large dots where it is dark), 0 is light on dark. */
+    --koi-paper: 1;
+    position: absolute;
+    inset: 0;
+    color: var(--foreground);
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .koi[data-shown] {
+    opacity: 1;
+    transition-duration: 700ms;
+  }
+  .koi > canvas {
+    position: absolute;
+    display: block;
+  }
+  .dark .koi {
+    --koi-ink: 0.68;
+    --koi-gain: 1;
+    --koi-paper: 0;
+  }
+}
+
+/*
+ * Someone who has asked for less motion gets every transition cut to almost
+ * nothing (`styles.css`), which turns a change of theme into a very short
+ * transition of every colour. The koi read their ink off the page as the theme
+ * flips and would read the old one, so this layer changes at once.
+ * `onThemeChange` in `lib/art.ts` waits out the rest.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .art-layer,
+  .art-layer * {
+    transition-property: none !important;
+  }
+}

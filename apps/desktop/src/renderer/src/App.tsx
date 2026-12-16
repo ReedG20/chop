@@ -26,6 +26,12 @@ export function App() {
     void boot()
   }, [])
 
+  // Paper is a property of the fills themselves, so the styles need to know of it at the root (`styles/paper.css`).
+  const paper = useApp((state) => state.settings.paper)
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-paper", paper)
+  }, [paper])
+
   if (fatal) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 p-10 text-center">

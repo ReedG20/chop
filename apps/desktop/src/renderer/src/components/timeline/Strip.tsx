@@ -14,11 +14,11 @@ import { cn } from "@workspace/ui/lib/utils"
 import type { Clip } from "@workspace/composition"
 
 import { redo, undo } from "@/lib/commands"
-import { timecode } from "@/lib/time"
 import { useApp } from "@/store/app"
 import { useEditor } from "@/store/editor"
 import { useView } from "@/store/view"
 
+import { LengthTime, PlayheadTime } from "../Timecode"
 import { Icon, IconButton } from "../ui"
 import { FILL } from "./ClipView"
 import { Issues, PlayButton } from "./Toolbar"
@@ -116,12 +116,13 @@ function TimelineMap() {
 }
 
 function Time() {
-  const playhead = useEditor((state) => state.playhead)
-  const length = useApp((state) => state.project?.composition.duration ?? 0)
   return (
     <div className="pl-1.5 font-mono text-sm whitespace-nowrap" data-testid="watch-timecode">
-      <span className="font-medium">{timecode(playhead)}</span>
-      <span className="text-muted-foreground @max-[420px]/strip:hidden"> / {timecode(length)}</span>
+      <PlayheadTime className="font-medium" />
+      <span className="text-muted-foreground @max-[420px]/strip:hidden">
+        {" / "}
+        <LengthTime />
+      </span>
     </div>
   )
 }
