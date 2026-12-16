@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Add01Icon, Cancel01Icon, Folder01Icon, Settings01Icon } from "@hugeicons/core-free-icons"
+import { Cancel01Icon, Settings01Icon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
@@ -10,6 +10,8 @@ import { relativeTime } from "@/lib/time"
 import { useFileDrag } from "@/lib/useFileDrag"
 import { attempt, useApp } from "@/store/app"
 
+import { Garden } from "./Garden"
+import { Corners, Doodle } from "./ink"
 import { ToolchainStatus } from "./ToolchainStatus"
 import { Icon, IconButton, Seal } from "./ui"
 import { Wordmark } from "./Wordmark"
@@ -24,6 +26,8 @@ export function Launcher() {
   const version = useApp((state) => state.version)
   const dropping = useFileDrag()
   const [opening, setOpening] = useState<string | null>(null)
+  // The pointer or the keyboard is on "New project": its plus is drawn live.
+  const [inviting, setInviting] = useState(false)
 
   async function open(path?: string): Promise<void> {
     setOpening(path ?? "")
@@ -60,8 +64,12 @@ export function Launcher() {
             className="h-11 justify-start gap-2.5 px-4 text-base"
             data-testid="new-project"
             onClick={() => openDialog("new-project")}
+            onPointerEnter={() => setInviting(true)}
+            onPointerLeave={() => setInviting(false)}
+            onFocus={(event) => setInviting(event.currentTarget.matches(":focus-visible"))}
+            onBlur={() => setInviting(false)}
           >
-            <Icon icon={Add01Icon} strokeWidth={2.2} />
+            <Doodle name="plus" size={18} pen="brush" weight={2} live={inviting} />
             New project
           </Button>
           <Button
@@ -71,7 +79,7 @@ export function Launcher() {
             disabled={opening !== null}
             onClick={() => void open()}
           >
-            <Icon icon={Folder01Icon} />
+            <Doodle name="folder" size={18} pen="brush" weight={1.8} />
             Open a project folder
           </Button>
         </div>
@@ -85,14 +93,16 @@ export function Launcher() {
 
       <div
         className={cn(
-          "panel relative flex min-w-0 flex-1 flex-col px-5 pt-[13vh] pb-5 transition-shadow",
-          dropping && "ring-[3px] ring-foreground/25 ring-inset"
+          "panel relative flex min-w-0 flex-1 flex-col px-5 pt-[13vh] pb-5 transition-colors",
+          dropping && "bg-muted"
         )}
       >
+        {/* A folder held over the window: corners drawn round where it will be opened. */}
+        {dropping && <Corners className="inset-3 z-20 text-foreground" />}
         <div className="absolute top-2 right-2">
           <IconButton icon={Settings01Icon} label="Settings" tooltip={false} onClick={() => openDialog("settings")} />
         </div>
-        <div className="mx-auto flex min-h-0 w-full max-w-[620px] flex-1 flex-col">
+        <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-[620px] flex-1 flex-col">
           <h2 className="px-4 text-lg font-semibold">Recent projects</h2>
           {recents.length === 0 ? (
             <p className="mt-2 max-w-[46ch] px-4 text-base text-muted-foreground">
@@ -134,7 +144,10 @@ export function Launcher() {
               ))}
             </ul>
           )}
+          {/* Kept clear under the list for what grows in the corner. In a short window both go. */}
+          <div className="h-36 shrink-0 [@media(max-height:680px)]:hidden" />
         </div>
+        <Garden className="[@media(max-height:680px)]:hidden" />
       </div>
     </div>
   )

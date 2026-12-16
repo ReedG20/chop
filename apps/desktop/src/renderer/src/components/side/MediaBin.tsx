@@ -32,7 +32,7 @@ function MediaRow({ asset, baseUrl }: { asset: MediaAsset; baseUrl: string }) {
   }
 
   return (
-    <li>
+    <li className="min-w-0">
       <div
         role="button"
         tabIndex={0}
@@ -90,7 +90,13 @@ function MediaRow({ asset, baseUrl }: { asset: MediaAsset; baseUrl: string }) {
   )
 }
 
-export function MediaBin() {
+/**
+ * The project's media. In a side panel or a popover it is a column that
+ * scrolls, with Import media held at its foot. `spread` is for a wide place
+ * with room of its own (under the message box of a new project): the files
+ * sit side by side and whatever holds it does the scrolling.
+ */
+export function MediaBin({ spread = false }: { spread?: boolean }) {
   const media = useApp((state) => state.project?.media ?? [])
   const baseUrl = useApp((state) => state.project?.baseUrl ?? "")
   const [dropping, setDropping] = useState(false)
@@ -98,10 +104,16 @@ export function MediaBin() {
   // What the person brought in, and apart from it, what was made along the way.
   const theirs = media.filter((asset) => !asset.generated)
   const made = media.filter((asset) => asset.generated)
+  // Side by side where there is the width for it.
+  const columns = spread ? "grid gap-x-2 @min-[520px]/media:grid-cols-2" : undefined
 
   return (
     <div
-      className={cn("flex min-h-0 flex-1 flex-col transition-colors", dropping && "bg-muted")}
+      className={cn(
+        "flex flex-col transition-colors",
+        spread ? "@container/media rounded-3xl" : "min-h-0 flex-1",
+        dropping && "bg-muted"
+      )}
       data-testid="media-bin"
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return
@@ -123,19 +135,24 @@ export function MediaBin() {
       }}
     >
       {media.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-8 text-center">
-          <p className="max-w-[26ch] text-sm text-muted-foreground">
+        <div
+          className={cn(
+            "flex flex-col items-center justify-center gap-3 px-6 text-center",
+            spread ? "py-6" : "flex-1 py-8"
+          )}
+        >
+          <p className={cn("text-sm text-muted-foreground", spread ? "max-w-[44ch]" : "max-w-[26ch]")}>
             Drop video, audio or images here. Chop copies them into the project's assets folder.
           </p>
-          <Button variant="secondary" data-testid="import-media" onClick={() => void importMedia()}>
+          <Button variant="secondary" size="lg" data-testid="import-media" onClick={() => void importMedia()}>
             <Icon icon={Add01Icon} size={16} strokeWidth={2.2} />
             Import media
           </Button>
         </div>
       ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-            <ul>
+          <div className={cn("px-2 pb-2", spread ? "pt-2" : "min-h-0 flex-1 overflow-y-auto")}>
+            <ul className={columns}>
               {theirs.map((asset) => (
                 <MediaRow key={asset.path} asset={asset} baseUrl={baseUrl} />
               ))}
@@ -143,12 +160,16 @@ export function MediaBin() {
             {made.length > 0 && (
               <section data-testid="media-generated">
                 <h3
-                  className={cn("px-1.5 pb-1 text-xs font-medium text-muted-foreground", theirs.length > 0 ? "pt-4" : "pt-1")}
+                  className={cn(
+                    "px-1.5 pb-1 text-xs font-medium text-muted-foreground",
+                    theirs.length > 0 ? "pt-4" : "pt-1",
+                    spread && "text-center"
+                  )}
                   title="Files Chop made for this edit, kept apart from yours in the project's generated folder"
                 >
                   Made by Chop
                 </h3>
-                <ul>
+                <ul className={columns}>
                   {made.map((asset) => (
                     <MediaRow key={asset.path} asset={asset} baseUrl={baseUrl} />
                   ))}
@@ -156,8 +177,14 @@ export function MediaBin() {
               </section>
             )}
           </div>
-          <div className="shrink-0 p-2">
-            <Button variant="secondary" className="w-full" data-testid="import-media" onClick={() => void importMedia()}>
+          <div className={cn("shrink-0 p-2", spread && "flex justify-center pt-1")}>
+            <Button
+              variant="secondary"
+              size="lg"
+              className={cn(!spread && "w-full")}
+              data-testid="import-media"
+              onClick={() => void importMedia()}
+            >
               <Icon icon={Add01Icon} size={16} strokeWidth={2.2} />
               Import media
             </Button>

@@ -16,6 +16,7 @@ import { api } from "@/lib/api"
 import { closeProject, importMedia, showView, viewOf, watchable as canWatch, type View } from "@/lib/commands"
 import { useDrop } from "@/lib/drop"
 import { GAP, layout, STRIP_HEIGHT, TITLE_BAR, type Pane, type Rect } from "@/lib/layout"
+import { useMediaUnderMessage } from "@/lib/mediaPlace"
 import { useLinger } from "@/lib/useLinger"
 import { useFileDrag } from "@/lib/useFileDrag"
 import { useApp } from "@/store/app"
@@ -26,6 +27,7 @@ import { ChatPanel } from "./chat/ChatPanel"
 import { ExportButton } from "./ExportButton"
 import { Preview } from "./preview/Preview"
 import { Segmented } from "./Segmented"
+import { Corners } from "./ink"
 import { MediaBin } from "./side/MediaBin"
 import { SidePanel } from "./side/SidePanel"
 import { Strip } from "./timeline/Strip"
@@ -257,7 +259,10 @@ function ViewSwitch({ watchable }: { watchable: boolean }) {
  */
 function MediaButton() {
   const open = useView((state) => state.mediaOpen)
+  // A project only just started has its media laid out under the message box instead.
+  const elsewhere = useMediaUnderMessage()
   const count = useApp((state) => state.project?.media.filter((asset) => !asset.generated).length ?? 0)
+  if (elsewhere) return null
   return (
     <Popover open={open} onOpenChange={(next) => useView.getState().setMediaOpen(next)}>
       <PopoverTrigger
@@ -501,6 +506,8 @@ export function Editor() {
           data-testid="drop-outline"
           className="pointer-events-none fixed inset-(--panel-gap) top-12 z-50 flex items-start justify-center rounded-(--panel-radius) bg-foreground/15 pt-5 backdrop-blur-[2px]"
         >
+          {/* Corners drawn round where the files will land, for as long as they are held over it. */}
+          <Corners className="inset-3 text-foreground" />
           {/* Up by the project's media, clear of the message box, which stays out as the other place to drop. */}
           {!overMessage && (
             <span className="rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background shadow-xl">

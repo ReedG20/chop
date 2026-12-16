@@ -28,6 +28,14 @@ offline. GSAP is free to use but is **not** under an open-source licence: it is
 covered by GreenSock's standard "no charge" licence.
 https://gsap.com/standard-license
 
+## p5.brush
+
+Draws the textured pen lines of Chop's doodles (the standalone build, which
+does not need p5.js). By Alejandro Campos Uribe. MIT License.
+https://github.com/acamposuribe/p5.brush
+
+Its build includes simplex-noise by Jonas Wagner, also MIT.
+
 ## Claude Agent SDK
 
 How Chop talks to Claude Code. Copyright Anthropic PBC; see the licence in the

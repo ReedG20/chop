@@ -176,6 +176,65 @@ kbd,
   animation: seal-press 1.4s ease-in-out infinite;
 }
 
+/* Ink sits in the components layer, so a class at the call site
+   (`absolute`, a colour) still has the last word. */
+@layer components {
+  /* Ink: things drawn by hand (`components/ink.tsx`). A drawing is a strip of
+     frames used as a mask, so it takes the colour of the text around it. At
+     rest it shows its first finished frame. `data-live` steps through the
+     finished frames a few times a second; `data-reveal` draws the line on
+     first. Neither animation holds its last value, so when motion is reduced
+     the drawing falls back to the frame it rests on. */
+  .ink {
+    position: absolute;
+    background-color: currentColor;
+    mask-image: var(--ink);
+    mask-repeat: no-repeat;
+    mask-size: calc(var(--ink-frames) * 100%) 100%;
+    mask-position: var(--ink-rest) 0;
+  }
+  /* `--ink-phase` starts a drawing part-way through its loop, so a crowd of
+     them is not all on the same frame. */
+  .ink[data-live] {
+    animation: ink-loop var(--ink-loop-time) steps(var(--ink-loop-frames), jump-none) var(--ink-phase, 0s) infinite;
+  }
+  /* A drawing told to wait (`--ink-delay`) is not there until its turn comes. */
+  .ink[data-reveal] {
+    animation:
+      ink-reveal var(--ink-reveal-time) steps(var(--ink-reveal-frames), jump-none) var(--ink-delay, 0s) 1 backwards,
+      ink-wait var(--ink-delay, 0s) linear 1;
+  }
+  .ink[data-live][data-reveal] {
+    animation:
+      ink-reveal var(--ink-reveal-time) steps(var(--ink-reveal-frames), jump-none) var(--ink-delay, 0s) 1 backwards,
+      ink-wait var(--ink-delay, 0s) linear 1,
+      ink-loop var(--ink-loop-time) steps(var(--ink-loop-frames), jump-none)
+        calc(var(--ink-delay, 0s) + var(--ink-reveal-time)) infinite;
+  }
+  @keyframes ink-wait {
+    from,
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes ink-loop {
+    from {
+      mask-position: var(--ink-rest) 0;
+    }
+    to {
+      mask-position: 100% 0;
+    }
+  }
+  @keyframes ink-reveal {
+    from {
+      mask-position: 0 0;
+    }
+    to {
+      mask-position: var(--ink-reveal-to) 0;
+    }
+  }
+}
+
 .clip-hatch {
   background-image: repeating-linear-gradient(
     135deg,
@@ -222,9 +281,22 @@ kbd,
 .prose-chat h4 {
   font-size: 1em;
 }
+/* A plain list has its dashes put in by hand (`Dash`), in place of bullets. */
 .prose-chat ul {
-  list-style: disc;
+  list-style: none;
   padding-left: 1.3em;
+}
+.prose-chat li[data-dashed] {
+  position: relative;
+}
+.prose-chat .prose-dash {
+  position: absolute;
+  top: 0.56em;
+  left: -1.15em;
+  color: var(--muted-foreground);
+}
+.prose-chat ul.contains-task-list {
+  padding-left: 0.2em;
 }
 .prose-chat ol {
   list-style: decimal;
@@ -289,12 +361,10 @@ kbd,
 .prose-chat td:last-child {
   border-radius: 0 8px 8px 0;
 }
-.prose-chat hr {
-  height: 2px;
+/* A break in what Chop wrote is a line drawn across (`Ruled`). */
+.prose-chat .prose-rule {
   margin: 1.1em 0;
-  border: 0;
-  border-radius: 2px;
-  background: var(--muted);
+  color: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -304,6 +374,9 @@ kbd,
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .ink {
+    animation-delay: 0s !important;
   }
 }
 

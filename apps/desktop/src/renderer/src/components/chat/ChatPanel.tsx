@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { ArrowDown02Icon, BubbleChatAddIcon, Clock01Icon } from "@hugeicons/core-free-icons"
 
 import {
@@ -11,13 +11,19 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 import { artAnchor } from "@/lib/art"
+import { useMediaUnderMessage } from "@/lib/mediaPlace"
 import { relativeTime } from "@/lib/time"
 import { useLinger } from "@/lib/useLinger"
 import { useApp } from "@/store/app"
 import { useChat } from "@/store/chat"
+import { useView } from "@/store/view"
 
+import { Underlined } from "../ink"
+import { MediaBin } from "../side/MediaBin"
 import { ToolchainStatus } from "../ToolchainStatus"
 import { Icon, IconButton, Seal } from "../ui"
+import { ActivityBlock, Working } from "./Activity"
+import { group } from "./work"
 import { Composer } from "./Composer"
 import { ThreadItemView, UserMessage } from "./Items"
 import { Koi } from "./Koi"
@@ -66,37 +72,21 @@ function History() {
   )
 }
 
-function ideasFor(hasMedia: boolean, hasClips: boolean): string[] {
-  if (hasClips) {
-    return [
-      "Watch what's on the timeline and tighten the pacing",
-      "Add an animated title over the first three seconds",
-      "Give the whole piece a consistent look: type, colour and transitions",
-    ]
-  }
-  if (hasMedia) {
-    return [
-      "Cut my media into a fast 15-second montage with a title at the start",
-      "Lay my clips out in order and add simple crossfades between them",
-      "Make a 6-second intro card, then play my first video",
-    ]
-  }
-  return [
-    "Make a 10-second animated title card for a film called Night Market",
-    "Build a 15-second product teaser with three short lines of text",
-    "Animate a countdown from 5 with a bold number filling the frame",
-  ]
-}
-
 /** What a chat with nothing in it opens on. It sits directly above the message box. */
 function Greeting() {
   // A project with something in it is past "what are we making".
   const hasClips = useApp((state) => (state.project?.composition.clips.length ?? 0) > 0)
+  // Each chat is stamped afresh, so no two open quite the same way.
+  const chat = useChat((state) => state.thread?.id ?? "")
   return (
     <div ref={artAnchor("greeting")} className="flex flex-1 flex-col justify-end pb-4 pl-1.5" data-testid="greeting">
       <Seal size={38} />
       <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em] @max-[520px]/chat:mt-4 @max-[520px]/chat:text-xl">
-        {hasClips ? "What should change?" : "What are we making?"}
+        {hasClips ? "What should " : "What are we "}
+        <Underlined draw seed={hasClips ? 6 : 4} weight={2} lineClassName="text-foreground/45">
+          {hasClips ? "change" : "making"}
+        </Underlined>
+        ?
       </h2>
       <p className="mt-2 max-w-[48ch] text-base leading-snug text-muted-foreground">
         {hasClips
@@ -107,41 +97,19 @@ function Greeting() {
   )
 }
 
-/** Places to start from, under the message box of an empty chat. They follow what the project has in it. */
-function Ideas({ shown }: { shown: boolean }) {
-  const hasMedia = useApp((state) => (state.project?.media.length ?? 0) > 0)
-  const hasClips = useApp((state) => (state.project?.composition.clips.length ?? 0) > 0)
+/**
+ * The project's media, under the message box of a project that has only just
+ * been started. It is the same list the Media button holds later on.
+ */
+function MediaUnderMessage({ shown }: { shown: boolean }) {
   return (
     <div
       ref={artAnchor("ideas")}
-      className={cn(
-        "mx-auto grid w-full max-w-[720px] gap-1.5 pt-1 transition-opacity duration-200 @min-[600px]/chat:grid-cols-3",
-        !shown && "opacity-0"
-      )}
+      inert={!shown}
+      data-testid="media-under-message"
+      className={cn("mx-auto w-full max-w-[720px] pt-1 transition-opacity duration-200", !shown && "opacity-0")}
     >
-      {ideasFor(hasMedia, hasClips).map((idea) => (
-        <button
-          key={idea}
-          tabIndex={shown ? 0 : -1}
-          onClick={() => {
-            useChat.getState().setDraft(idea)
-            useChat.getState().focus()
-          }}
-          className="rounded-2xl bg-muted px-4 py-3 text-left text-sm leading-snug outline-none hover:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_6%)] focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
-          {idea}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-function Working({ status, activity }: { status: string; activity: string | null }) {
-  const text = status === "stopping" ? "Stopping" : (activity ?? (status === "starting" ? "Starting" : "Working"))
-  return (
-    <div className="flex items-center gap-2 py-1.5 text-sm text-muted-foreground" data-testid="working" role="status">
-      <span className="seal-working size-1.5 shrink-0 rounded-[2px] bg-seal" aria-hidden />
-      {text}
+      <MediaBin spread />
     </div>
   )
 }
@@ -165,13 +133,21 @@ export function ChatPanel() {
   // Nothing moves on the way in: the first thing seen is already where it belongs.
   const [settled, setSettled] = useState(false)
 
-  const items = thread?.items ?? []
+  const items = thread?.items
+  // What is said stays as messages; each run of work between them becomes one block.
+  const groups = useMemo(() => group(items ?? []), [items])
   const busy = thread ? thread.status !== "idle" : false
   const koi = useApp((state) => state.settings.koi)
+  const waiting = (thread?.requests.length ?? 0) > 0
   const blocked = claude === "missing" || claude === "signed-out" || claude === "error"
-  // An empty chat holds the message box in the middle, with places to start under it.
-  const empty = !loading && items.length === 0 && !busy
-  const ideas = useLinger(empty, 420)
+  // An empty chat holds the message box in the middle.
+  const empty = !loading && groups.length === 0 && !busy
+  // Under it, in a project with nothing made yet, is what there is to make it from.
+  const mediaBelow = useMediaUnderMessage()
+  // It fades as the box glides away from it, but goes at once when the editor opens:
+  // the editor has the same list in its side panel, and two of them is one too many.
+  const editing = useView((state) => state.editing)
+  const media = useLinger(mediaBelow, 420) && !editing
 
   // Follow new output unless the user has scrolled up to read something.
   useLayoutEffect(() => {
@@ -220,7 +196,7 @@ export function ChatPanel() {
             <Koi empty={empty} />
           </div>
         )}
-        {/* In a short window the greeting keeps its room and the ideas under the box give way. */}
+        {/* In a short window the greeting keeps its room and what is under the box gives way. */}
         <div className={cn("relative flex min-h-0 flex-1 basis-0 flex-col", empty && "min-h-[min(224px,46%)]")}>
           <div
             ref={list}
@@ -237,10 +213,23 @@ export function ChatPanel() {
                 <Greeting />
               ) : (
                 <div className="flex flex-col gap-1.5">
-                  {items.map((item, index) => (
-                    <ThreadItemView key={item.id} item={item} latest={index === items.length - 1} />
-                  ))}
-                  {thread && busy && thread.requests.length === 0 && (
+                  {groups.map((group, index) => {
+                    const latest = index === groups.length - 1
+                    return group.type === "activity" ? (
+                      <ActivityBlock
+                        key={group.id}
+                        items={group.items}
+                        live={busy && latest}
+                        waiting={waiting}
+                        status={thread?.status}
+                        activity={thread?.activity}
+                      />
+                    ) : (
+                      <ThreadItemView key={group.id} item={group.item} latest={latest} />
+                    )
+                  })}
+                  {/* Work in hand is its own sign that Chop is busy; before there is any, this is. */}
+                  {thread && busy && !waiting && groups[groups.length - 1]?.type !== "activity" && (
                     <Working status={thread.status} activity={thread.activity} />
                   )}
                   {thread?.queued.map((item) => (
@@ -283,7 +272,7 @@ export function ChatPanel() {
           className={cn("min-h-0 basis-0 px-2.5", empty ? "overflow-y-auto" : "overflow-hidden")}
           style={{ flexGrow: empty ? 1.3 : 0, transition: settled ? `flex-grow ${SETTLE}` : undefined }}
         >
-          {ideas && <Ideas shown={empty} />}
+          {media && <MediaUnderMessage shown={mediaBelow} />}
         </div>
       </div>
     </div>

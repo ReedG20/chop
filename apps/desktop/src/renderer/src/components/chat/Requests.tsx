@@ -8,7 +8,18 @@ import type { PendingRequest, Question } from "@shared/types"
 import { useApp } from "@/store/app"
 import { useChat } from "@/store/chat"
 
+import type { DoodleName } from "@/lib/ink/doodles"
+
+import { Doodle } from "../ink"
 import { permissionTitle, summarizeTool } from "./tools"
+import { describe } from "./work"
+
+function doodleFor(name: string, input: Record<string, unknown>, projectPath: string): DoodleName {
+  return describe(
+    { id: "", kind: "tool", toolUseId: "", name, input, status: "running", result: null },
+    { projectPath, media: [] }
+  ).doodle
+}
 
 function PermissionCard({ request }: { request: Extract<PendingRequest, { kind: "permission" }> }) {
   const respond = useChat((state) => state.respond)
@@ -17,13 +28,17 @@ function PermissionCard({ request }: { request: Extract<PendingRequest, { kind: 
   const code = summary.detail ?? (summary.code ? summary.target : null)
   return (
     <div className="flex flex-col gap-3 rounded-[22px] bg-muted p-4" data-testid="permission-request">
-      <div>
-        <div className="text-base font-semibold">{permissionTitle(request.toolName)}</div>
-        {summary.target && !summary.code && (
-          <div className="selectable mt-0.5 text-sm [overflow-wrap:anywhere] text-muted-foreground">
-            {summary.target}
-          </div>
-        )}
+      <div className="flex items-start gap-3">
+        {/* The same drawing the work will have in the chat once it is allowed. */}
+        <Doodle name={doodleFor(request.toolName, request.input, projectPath)} size={24} className="mt-px" />
+        <div className="min-w-0 flex-1">
+          <div className="text-base font-semibold">{permissionTitle(request.toolName)}</div>
+          {summary.target && !summary.code && (
+            <div className="selectable mt-0.5 text-sm [overflow-wrap:anywhere] text-muted-foreground">
+              {summary.target}
+            </div>
+          )}
+        </div>
       </div>
       {code && (
         <pre className="selectable max-h-40 overflow-auto rounded-xl bg-card p-3 font-mono text-2xs leading-relaxed whitespace-pre-wrap">
