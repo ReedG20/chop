@@ -1,0 +1,35 @@
+name: Bug
+description: Something in Chop is broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include what you expected. Screenshots and recordings help. Remove anything private first.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce it
+      placeholder: |
+        1. Open…
+        2. Click…
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Chop and macOS versions
+      description: Choose Chop → About Chop for the version.
+      placeholder: Chop 0.1.2, macOS 26.2
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [Claude Code, Codex, Not related to an agent]
+    validations:
+      required: true

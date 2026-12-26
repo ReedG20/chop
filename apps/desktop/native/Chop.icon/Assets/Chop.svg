@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024">
+  <defs>
+    <linearGradient id="back" x1=".29" y1=".23" x2=".95" y2=".87">
+      <stop stop-color="#811241"/><stop offset=".18" stop-color="#c00344"/>
+      <stop offset=".42" stop-color="#fe2937"/><stop offset=".73" stop-color="#ff7230"/><stop offset="1" stop-color="#ffc948"/>
+    </linearGradient>
+    <linearGradient id="silk" x1=".13" y1=".89" x2=".97" y2=".18">
+      <stop stop-color="#4624c9"/><stop offset=".18" stop-color="#7931ff"/><stop offset=".48" stop-color="#ca31dd"/>
+      <stop offset=".8" stop-color="#ff3760"/><stop offset="1" stop-color="#ff7149"/>
+    </linearGradient>
+    <linearGradient id="light" x1=".05" y1=".45" x2=".8" y2=".58">
+      <stop stop-color="#fff" stop-opacity="0"/><stop offset=".32" stop-color="#ffceff" stop-opacity=".30"/>
+      <stop offset=".78" stop-color="#ffcaca" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#back)" d="M19 68L52 57L110 77L103 95Q97 110 82 105L41 97Q19 91 19 68Z"/>
+  <path d="M19 68C19 43 31 38 53 31L81 21Q96 16 102 31L109 48L45 69Q20 77 30 92Q19 84 19 68Z" fill="url(#silk)"/>
+  <path d="M19 68C19 43 31 38 53 31L81 21Q96 16 102 31L109 48L45 69Q20 77 30 92Q19 84 19 68Z" fill="url(#light)"/>
+</svg>

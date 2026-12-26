@@ -1,0 +1,17 @@
+{
+  "fill": { "solid": "srgb:0.96863,0.96863,0.97647,1.00000" },
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "Chop.svg",
+          "name": "Chop"
+        }
+      ],
+      "shadow": { "kind": "neutral", "opacity": 0.08 },
+      "specular": false
+    }
+  ],
+  "supported-platforms": { "squares": ["macOS"] }
+}

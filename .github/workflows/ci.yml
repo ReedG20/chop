@@ -1,0 +1,80 @@
+name: CI
+# The Actions API can drop pull_requests after merge. Keep the PR and base
+# alongside the run's head_sha so Release can still verify both parents.
+run-name: >-
+  ${{ github.event_name == 'pull_request'
+      && format('Verify PR #{0} into {1} at {2}', github.event.number, github.base_ref, github.event.pull_request.base.sha)
+      || format('Verify {0}', github.ref_name) }}
+on:
+  pull_request:
+    branches: [staging, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DO_NOT_TRACK: "1"
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+
+jobs:
+  # One required check for both branches. Manual runs exercise the full suite.
+  verify:
+    runs-on: ${{ github.base_ref == 'staging' && 'ubuntu-24.04' || 'macos-26' }}
+    timeout-minutes: 30
+    steps:
+      - name: Require a staging promotion for main
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && (github.head_ref != 'staging' || github.event.pull_request.head.repo.full_name != github.repository)
+        run: |
+          echo '::error::Send feature PRs to staging. Only staging can merge into main.'
+          exit 1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: node --test .github/scripts/release.test.mjs
+      - run: bun test ./.github/scripts/ci.test.ts
+      - run: bun run lint
+      - run: bun run typecheck
+      - name: Run desktop unit tests
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          bun run test:unit
+
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        if: runner.os == 'macOS'
+        with:
+          enable-cache: false
+      - name: Build the media tools and package Chop
+        if: runner.os == 'macOS'
+        run: |
+          command -v cmake || brew install cmake
+          command -v pkg-config || brew install pkgconf
+          bun run package:mac
+      - name: Verify the ZIP and exercise the packaged app offscreen
+        if: runner.os == 'macOS'
+        env:
+          CHOP_RENDER_TEST: "1"
+          CHOP_DOWNLOAD_TEST: "1"
+          CHOP_TEST_MANAGED_BROWSER: "1"
+          HYPERFRAMES_CACHE_DIR: ${{ runner.temp }}/chop-cache
+        run: |
+          ditto -x -k "release/Chop-$(uname -m).zip" "$RUNNER_TEMP/unpacked"
+          app="$RUNNER_TEMP/unpacked/Chop.app"
+          codesign --verify --deep --strict "$app"
+          export PATH="$app/Contents/Resources/app/media/bin:$PATH"
+          CHOP_APP="$app/Contents/MacOS/Chop" bun run test:desktop

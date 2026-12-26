@@ -1,0 +1,6 @@
+# Changes here affect releases, signing or everyone’s dependencies.
+/.github/ @ReedG20
+/apps/desktop/updates.cjs @ReedG20
+/apps/desktop/package-mac.mjs @ReedG20
+/apps/desktop/build-media.sh @ReedG20
+/bun.lock @ReedG20

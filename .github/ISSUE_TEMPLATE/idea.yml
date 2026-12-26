@@ -1,0 +1,21 @@
+name: Idea
+description: Suggest a feature or a new platform
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the problem before the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Building it
+      options:
+        - label: I’d like to build this. I’ll wait for a yes before starting.

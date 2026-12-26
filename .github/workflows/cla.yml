@@ -1,0 +1,23 @@
+name: CLA
+# Reads only the PR description. No checkout, secrets or write access, so it
+# is safe on PRs from forks.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  cla:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check the contributor agreement
+        if: github.event.pull_request.author_association != 'OWNER'
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if ! grep -qiE '^[[:space:]]*[-*] \[x\] I have read and agree to the \[contributor license agreement\]' <<< "$BODY"; then
+            echo '::error::Tick the contributor license agreement box in the PR description.'
+            exit 1
+          fi

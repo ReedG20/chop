@@ -1,0 +1,99 @@
+name: Release
+on:
+  push:
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+env:
+  DO_NOT_TRACK: "1"
+
+jobs:
+  plan:
+    if: github.repository == 'ReedG20/chop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Check the merged PR and choose a version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/release.mjs plan
+
+  release:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    environment: mac-release
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    runs-on: macos-26
+    timeout-minutes: 180
+    env:
+      RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          enable-cache: false
+      - run: bun install --frozen-lockfile
+      - name: Check native build tools
+        run: |
+          command -v cmake || brew install cmake
+          command -v pkg-config || brew install pkgconf
+      - name: Install Developer ID and notarization credentials
+        env:
+          MAC_CERTIFICATE_P12: ${{ secrets.MAC_CERTIFICATE_P12 }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: bash .github/scripts/signing.sh prepare
+      - name: Sign, notarize and staple Chop and its installer
+        env:
+          CHOP_SIGNING_KEYCHAIN: ${{ runner.temp }}/chop-signing.keychain-db
+          CHOP_RELEASE_VERSION: ${{ env.RELEASE_VERSION }}
+        run: bun run release:mac
+      - name: Remove temporary signing keychain
+        if: always()
+        run: bash .github/scripts/signing.sh clean
+      - name: Verify the exact archive and run the packaged app offscreen
+        run: |
+          cd "release/v$RELEASE_VERSION"
+          shasum -a 256 -c SHA256SUMS
+          ditto -x -k Chop-mac-arm64.zip "$RUNNER_TEMP/unpacked"
+          app="$RUNNER_TEMP/unpacked/Chop.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$RELEASE_VERSION"
+          codesign --verify --deep --strict "$app"
+          codesign -dv "$app" 2>&1 | grep -Fx 'TeamIdentifier=QYZY3GZC8B'
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+          CHOP_APP="$app/Contents/MacOS/Chop" node "$GITHUB_WORKSPACE/apps/desktop/startup-smoke.mjs"
+      - name: Publish the checked DMG, ZIP, updater feed and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHOP_RELEASES_TOKEN: ${{ secrets.CHOP_RELEASES_TOKEN }}
+        run: node .github/scripts/release.mjs publish
