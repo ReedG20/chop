@@ -846,7 +846,8 @@ export function Composer({
   const [preference, setPreference] = useState<InputMode>(() =>
     localStorage.midTurnSend === "queue" ? "queue" : "steer"
   )
-  const mode = responding ? preference : undefined
+  const canSteer = responding !== "agy"
+  const mode = responding ? (canSteer ? preference : "queue") : undefined
   const action =
     mode === "steer" ? "Steer" : mode === "queue" ? "Queue" : "Send"
   const onSend = useEffectEvent((m: Message, alternate: boolean) =>
@@ -854,7 +855,11 @@ export function Composer({
       ? Promise.resolve(false)
       : send(
           m,
-          mode && alternate ? (mode === "steer" ? "queue" : "steer") : mode
+          mode && alternate && canSteer
+            ? mode === "steer"
+              ? "queue"
+              : "steer"
+            : mode
         )
   )
   async function chooseMode() {
@@ -865,8 +870,11 @@ export function Composer({
         sublabel:
           responding === "claude"
             ? "Claude reads it after the current step"
-            : "Guide the current response",
+            : !canSteer
+              ? "Antigravity reads messages after this turn"
+              : "Guide the current response",
         checked: mode === "steer",
+        enabled: canSteer,
       },
       {
         id: "queue",

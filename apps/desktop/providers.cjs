@@ -33,12 +33,26 @@ function planLimits(windows) {
 // Only send known action labels and imported asset names to the activity view.
 // Commands, tool inputs, tool results and reasoning text stay out of the log.
 function taskFor(tool, input, media) {
-  const command = String(input?.command || "")
-  const path = String(input?.file_path || input?.path || "")
+  const command = String(input?.command || input?.CommandLine || "")
+  const path = String(
+    input?.file_path ||
+      input?.path ||
+      input?.Path ||
+      input?.TargetFile ||
+      input?.AbsolutePath ||
+      input?.DirectoryPath ||
+      input?.SearchPath ||
+      ""
+  )
   const source = [...media].find(
     ([key]) => path.endsWith(key) || command.includes(key)
   )?.[1]
-  if (tool === "Bash" || tool === "commandExecution") {
+  if (
+    tool === "Bash" ||
+    tool === "commandExecution" ||
+    tool === "run_command" ||
+    tool === "exec_shell"
+  ) {
     const actions = [
       [
         /\bhyperframes\s+transcribe\b|\bwhisper(?:-cli)?\b/,
@@ -65,7 +79,19 @@ function taskFor(tool, input, media) {
       source,
     ]
   }
-  if (["Write", "Edit", "MultiEdit", "fileChange"].includes(tool)) {
+  if (
+    [
+      "Write",
+      "Edit",
+      "MultiEdit",
+      "fileChange",
+      "write_file",
+      "write_to_file",
+      "edit_file",
+      "replace_file_content",
+      "multi_replace_file_content",
+    ].includes(tool)
+  ) {
     const paths =
       tool === "fileChange"
         ? input.changes?.map((change) => change.path) || []
@@ -74,9 +100,21 @@ function taskFor(tool, input, media) {
       return ["Updating the composition"]
     if (paths.some((path) => /\.(srt|vtt)$/i.test(path)))
       return ["Editing captions"]
-    return [tool === "Write" ? "Writing a file" : "Editing files"]
+    return [
+      ["Write", "write_file", "write_to_file"].includes(tool)
+        ? "Writing a file"
+        : "Editing files",
+    ]
   }
-  if (tool === "Read") {
+  if (
+    [
+      "Read",
+      "read_file",
+      "view_file",
+      "view_file_outline",
+      "view_code_item",
+    ].includes(tool)
+  ) {
     if (/(^|\/)index\.html$/i.test(path)) return ["Reading the composition"]
     if (/\.(srt|vtt)$/i.test(path) || path.includes("Transcripts/"))
       return ["Reading captions"]
@@ -85,9 +123,11 @@ function taskFor(tool, input, media) {
   if (
     tool === "mcpToolCall" ||
     tool === "dynamicToolCall" ||
-    tool.startsWith("mcp__")
+    tool === "call_mcp_tool" ||
+    tool.startsWith("mcp__") ||
+    tool.startsWith("mcp_")
   ) {
-    const action = String(input.tool || tool)
+    const action = String(input.tool || input.ToolName || tool)
     if (/video_view|video_understanding.*view/.test(action))
       return ["Reviewing video and audio"]
     if (/get_metadata|video_understanding/.test(action))
@@ -112,6 +152,15 @@ function taskFor(tool, input, media) {
     Agent: "Delegating work",
     TodoWrite: "Updating the plan",
     AskUserQuestion: "Asking a question",
+    find_by_name: "Finding files",
+    grep_search: "Searching files",
+    list_dir: "Listing files",
+    read_url_content: "Reading a web page",
+    search_web: "Searching the web",
+    invoke_subagent: "Delegating work",
+    update_steps: "Updating the plan",
+    ask_question: "Asking a question",
+    generate_image: "Creating an image",
   }
   return [Object.hasOwn(labels, tool) ? labels[tool] : "Using a tool", source]
 }
@@ -865,6 +914,182 @@ function claude({
   }
 }
 
+// Antigravity CLI headless NDJSON stream (`--input-format stream-json
+// --output-format stream-json`). Emits one `init`, incremental `step_update`
+// events, and a terminal `result`. Headless mode does not support interactive
+// approval prompts or mid-turn steering.
+function agy({ guidance, log, workers, finish, update, write, prompt, session }) {
+  let conversationId = session || ""
+  let initialized = false
+  const parts = new Map()
+  const order = []
+  const reply = () =>
+    order
+      .map((id) => parts.get(id))
+      .filter((text) => text?.trim())
+      .join("\n\n")
+  function usageTokens(usage) {
+    if (!usage) return 0
+    return (
+      usage.total_tokens ||
+      (usage.input_tokens || 0) + (usage.output_tokens || 0)
+    )
+  }
+  return {
+    start() {
+      write({
+        event: "user",
+        message: {
+          content: session
+            ? prompt
+            : guidance
+              ? guidance + "\n\n" + prompt
+              : prompt,
+        },
+      })
+    },
+    stop() {},
+    closed() {},
+    stderr(text) {
+      if (!initialized && /(?:^|:\s*)authentication required\b/im.test(text))
+        finish(
+          "Sign in to Antigravity in Terminal (`agy login`), then try again."
+        )
+    },
+    receive(m) {
+      if (!m || typeof m !== "object") return
+      const cid =
+        m.conversation_id ||
+        m.step_update?.conversation_id ||
+        m.result?.conversation_id
+      if (cid) conversationId = cid
+      if (m.event === "init") {
+        initialized = true
+        const info = m.init || {}
+        update({
+          ...(typeof info.model === "string" && info.model
+            ? { resolvedModel: info.model }
+            : {}),
+          activity: "Reading your request",
+        })
+        return
+      }
+      if (m.event === "step_update") {
+        const step = m.step_update || {}
+        const tokens = usageTokens(step.usage)
+        if (tokens) update({ tokens })
+        const stepKey =
+          step.step_index != null ? "step-" + step.step_index : "step"
+        if (step.step_type === "agent_response") {
+          if (typeof step.text_delta === "string" && step.text_delta) {
+            if (!parts.has(stepKey)) order.push(stepKey)
+            parts.set(stepKey, (parts.get(stepKey) || "") + step.text_delta)
+            update({ text: reply(), activity: "Responding" })
+          } else if (step.state === "ACTIVE") {
+            update({ activity: "Thinking" })
+          }
+          return
+        }
+        const terminalError = ["ERROR", "FAILED"].includes(step.state)
+        const terminalCanceled = ["CANCELED", "CANCELLED"].includes(step.state)
+        const terminal =
+          step.state === "DONE" || terminalError || terminalCanceled
+        if (Array.isArray(step.subagent_info?.subagents)) {
+          const status =
+            terminalError || (step.state === "DONE" && step.tool_info?.error)
+              ? "failed"
+              : terminalCanceled
+                ? "stopped"
+                : step.state === "DONE"
+                  ? "completed"
+                  : "running"
+          step.subagent_info.subagents.forEach((sub, index) => {
+            const key = sub?.conversation_id || stepKey + "-sub-" + index
+            workers.track(key, status, sub?.role || sub?.type_name)
+          })
+        }
+        const toolName = step.tool_name || step.tool_info?.name
+        if (step.step_type === "tool" || toolName) {
+          if (toolName) {
+            log.start(stepKey, toolName, step.tool_info?.parameters || {})
+            if (terminal)
+              log.end(
+                stepKey,
+                terminalError || terminalCanceled || !!step.tool_info?.error
+              )
+          }
+        }
+        return
+      }
+      if (m.event === "result") {
+        const res = m.result || {}
+        const tokens = usageTokens(res.usage)
+        if (tokens) update({ tokens })
+        if (res.status !== "SUCCESS")
+          return finish(res.error || "Antigravity could not complete the turn.")
+        finish(null, res.response || reply(), conversationId || undefined)
+      }
+    },
+  }
+}
+
+const agyModes = new Set(["ask", "quiet", "edit", "auto", "full"])
+
+// Per-session `--settings` overrides matching Antigravity's settings schema.
+// Deny rules and explicit toolPermission fence restricted and toolless turns
+// without modifying disk or relying on on-disk defaults.
+function agySettings({ light, mode, allowed = [] }) {
+  const settings = { artifactReviewPolicy: "always-proceed" }
+  if (light) {
+    settings.agentMode = ""
+    settings.toolPermission = "strict"
+    settings.permissions = {
+      deny: [
+        "read_file(*)",
+        "write_file(*)",
+        "command(*)",
+        "unsandboxed(*)",
+        "mcp(*)",
+        "read_url(*)",
+        "execute_url(*)",
+      ],
+    }
+    return settings
+  }
+  const effectiveMode = mode ?? "edit"
+  if (!agyModes.has(effectiveMode))
+    throw Error(
+      "Unsupported Antigravity permission mode: " + String(effectiveMode)
+    )
+  const deny = {
+    ask: [
+      "write_file(*)",
+      "command(*)",
+      "unsandboxed(*)",
+      "mcp(*)",
+      "read_url(*)",
+      "execute_url(*)",
+    ],
+    quiet: [
+      "command(*)",
+      "unsandboxed(*)",
+      "mcp(*)",
+      "read_url(*)",
+      "execute_url(*)",
+    ],
+  }[effectiveMode]
+  if (effectiveMode === "ask") settings.agentMode = ""
+  if (effectiveMode !== "full") settings.toolPermission = "request-review"
+  const allow = effectiveMode === "full" ? [] : allowed.filter(Boolean)
+  if (deny?.length || allow.length) {
+    settings.permissions = {
+      ...(allow.length ? { allow } : {}),
+      ...(deny?.length ? { deny } : {}),
+    }
+  }
+  return settings
+}
+
 function launch({
   guidance = instructions,
   interactive = true,
@@ -885,53 +1110,80 @@ function launch({
   allowed = [],
 }) {
   const isCodex = provider === "codex"
+  const isAgy = provider === "agy"
   const roots = mode === "ask" ? [] : writableRoots
+  const agyMode = mode ?? "edit"
+  if (isAgy && !light && !agyModes.has(agyMode))
+    throw Error("Unsupported Antigravity permission mode: " + String(agyMode))
+  const agyModeArgs =
+    light || agyMode === "ask"
+      ? []
+      : agyMode === "quiet" || agyMode === "edit"
+        ? ["--mode", "accept-edits"]
+        : agyMode === "auto"
+          ? ["--mode", "auto"]
+          : ["--dangerously-skip-permissions"]
   const args = isCodex
     ? ["app-server"]
-    : [
-        "-p",
-        ...(effort ? ["--effort", effort] : []),
-        ...(model ? ["--model", model] : []),
-        ...(interactive
-          ? [
-              "--agents",
-              JSON.stringify({
-                "chop-editor": {
-                  description:
-                    "Edit a single video or prepare a section of a larger video in parallel.",
-                  prompt:
-                    editing +
-                    " Follow the parent's assignment. Only touch the specific output files assigned to you. For a section, leave index.html to the parent and return the local files and timings for integration.",
-                },
-              }),
-            ]
-          : []),
-        ...(light
-          ? [
-              "--tools",
-              "",
-              "--strict-mcp-config",
-              "--no-session-persistence",
-              "--settings",
-              JSON.stringify({ disableAllHooks: true }),
-            ]
-          : []),
-        ...(roots.length ? ["--add-dir", ...roots] : []),
-        "--verbose",
-        "--input-format",
-        "stream-json",
-        "--output-format",
-        "stream-json",
-        "--include-partial-messages",
-        "--permission-mode",
-        claudeModes[mode] ?? claudeModes.edit,
-        ...(allowed.length ? ["--allowedTools", ...allowed] : []),
-        "--permission-prompt-tool",
-        "stdio",
-        "--append-system-prompt",
-        guidance,
-        ...(session ? ["--resume", session] : []),
-      ]
+    : isAgy
+      ? [
+          "--input-format",
+          "stream-json",
+          "--output-format",
+          "stream-json",
+          "--disable-slash-commands",
+          ...(model ? ["--model", model] : []),
+          ...(effort ? ["--effort", effort] : []),
+          ...(session ? ["--resume", session] : []),
+          ...roots.flatMap((root) => ["--add-dir", root]),
+          ...agyModeArgs,
+          "--settings",
+          JSON.stringify(agySettings({ light, mode, allowed })),
+        ]
+      : [
+          "-p",
+          ...(effort ? ["--effort", effort] : []),
+          ...(model ? ["--model", model] : []),
+          ...(interactive
+            ? [
+                "--agents",
+                JSON.stringify({
+                  "chop-editor": {
+                    description:
+                      "Edit a single video or prepare a section of a larger video in parallel.",
+                    prompt:
+                      editing +
+                      " Follow the parent's assignment. Only touch the specific output files assigned to you. For a section, leave index.html to the parent and return the local files and timings for integration.",
+                  },
+                }),
+              ]
+            : []),
+          ...(light
+            ? [
+                "--tools",
+                "",
+                "--strict-mcp-config",
+                "--no-session-persistence",
+                "--settings",
+                JSON.stringify({ disableAllHooks: true }),
+              ]
+            : []),
+          ...(roots.length ? ["--add-dir", ...roots] : []),
+          "--verbose",
+          "--input-format",
+          "stream-json",
+          "--output-format",
+          "stream-json",
+          "--include-partial-messages",
+          "--permission-mode",
+          claudeModes[mode] ?? claudeModes.edit,
+          ...(allowed.length ? ["--allowedTools", ...allowed] : []),
+          "--permission-prompt-tool",
+          "stdio",
+          "--append-system-prompt",
+          guidance,
+          ...(session ? ["--resume", session] : []),
+        ]
   const env = {
     ...process.env,
     PATH: [
@@ -1015,13 +1267,13 @@ function launch({
       timer = setTimeout(
         () =>
           finish(
-            (isCodex ? "Codex" : "Claude Code") +
+            (isCodex ? "Codex" : isAgy ? "Antigravity" : "Claude Code") +
               " stopped responding. No updates for 3 minutes. Your message is saved."
           ),
         180000
       )
   }
-  const protocol = (isCodex ? codex : claude)({
+  const protocol = (isCodex ? codex : isAgy ? agy : claude)({
     guidance,
     light,
     log,
@@ -1052,7 +1304,9 @@ function launch({
   )
   child.stdin.on("error", () => {})
   child.stderr.on("data", (data) => {
-    stderr = (stderr + data).slice(-500)
+    const chunk = stderr + data
+    stderr = chunk.slice(-500)
+    protocol.stderr?.(chunk)
   })
   child.on("close", () =>
     finish(
