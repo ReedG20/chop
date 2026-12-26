@@ -13,7 +13,13 @@ import {
   Cancel01Icon,
   PaintbrushIcon,
 } from "@hugeicons/core-free-icons"
-import type { PreviewAgent, Provider, StyleSuggestion } from "./library"
+import {
+  isProvider,
+  providers,
+  type PreviewAgent,
+  type Provider,
+  type StyleSuggestion,
+} from "./library"
 import { names } from "./Agent"
 import { samples } from "./prompt"
 import { ManageStyles } from "./Styles"
@@ -387,19 +393,14 @@ export function StyleIdeas({
                       title="Choose which agent reviews"
                       onClick={async () => {
                         const choice = await window.chop.menu(
-                          (["codex", "claude", "agy"] as const).map((p) => ({
+                          providers.map((p) => ({
                             id: p,
                             label: names[p],
                             checked: p === reviewer,
                             enabled: tools[names[p]] !== false,
                           }))
                         )
-                        if (
-                          choice === "codex" ||
-                          choice === "claude" ||
-                          choice === "agy"
-                        )
-                          pick(choice)
+                        if (isProvider(choice)) pick(choice)
                       }}
                     >
                       with {names[reviewer]}

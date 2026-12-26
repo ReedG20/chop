@@ -45,3 +45,18 @@ export function modelName(id: string) {
       : slug
   return long ? name + " · 1M" : name
 }
+
+// Antigravity stores its default effort inside its single `model` string in
+// settings.json, so that effort only applies when the CLI's default model runs.
+export function defaultEffortFor(
+  provider: string,
+  model: string,
+  configuredEffort?: string,
+  modelDefaultEffort?: string
+) {
+  return (
+    (provider === "agy" && model ? "" : configuredEffort) ||
+    (provider === "codex" ? modelDefaultEffort : "") ||
+    ""
+  )
+}

@@ -1,11 +1,8 @@
 import { useEffect, useState } from "react"
-import type { ModelSettings, Provider } from "./library"
-import { modelChoices, modelName } from "./modelChoices"
+import { isProvider, type ModelSettings, type Provider } from "./library"
+import { defaultEffortFor, modelChoices, modelName } from "./modelChoices"
 
 type Picks = Record<string, string>
-const providers = ["codex", "claude", "agy"] as const
-const isProvider = (value: string): value is Provider =>
-  (providers as readonly string[]).includes(value)
 
 function resolve(
   catalog: ModelSettings | undefined,
@@ -92,9 +89,12 @@ function resolve(
         : ["low", "medium", "high", "xhigh"]
   const preferred = get(effortKey)
   const effort = options.includes(preferred) ? preferred : ""
-  const configured =
-    defaults?.effort ||
-    (provider === "codex" ? selectedModel?.defaultEffort : "")
+  const configured = defaultEffortFor(
+    provider,
+    model,
+    defaults?.effort,
+    selectedModel?.defaultEffort
+  )
   const reasoning = {
     automatic,
     defaultModel: defaultModel && label(defaultModel),

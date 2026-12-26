@@ -15,6 +15,7 @@ import {
 } from "react"
 import {
   LibraryOpenError,
+  isProvider,
   load,
   threads,
   allMessages,
@@ -706,8 +707,7 @@ function Workspace({
         defaults.reasoning.pick(value)
         break
       case "provider":
-        if (value === "codex" || value === "claude" || value === "agy")
-          defaults.pickProvider(value)
+        if (isProvider(value)) defaults.pickProvider(value)
         break
       case "reload":
         location.reload()

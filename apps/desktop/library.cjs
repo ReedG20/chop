@@ -338,7 +338,7 @@ function register(testing, shareExports) {
         ],
         codex: { model: "fixture-model", effort: "high" },
         claude: { model: "", effort: "" },
-        agy: { model: "", effort: "" },
+        agy: { model: "Gemini Neon", effort: "low" },
       }
     const {
       modelSettings,

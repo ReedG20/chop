@@ -26,7 +26,16 @@ export type MenuItem = {
   enabled?: boolean
   children?: MenuItem[]
 }
-export type Provider = "codex" | "claude" | "agy"
+export const providers = ["codex", "claude", "agy"] as const
+export type Provider = (typeof providers)[number]
+export function isProvider(
+  value: string | null | undefined
+): value is Provider {
+  return (
+    typeof value === "string" &&
+    (providers as readonly string[]).includes(value)
+  )
+}
 export type StyleSuggestion = Style & {
   operation: "create" | "update" | "remove"
   requestedName?: string

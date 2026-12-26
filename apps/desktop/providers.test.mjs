@@ -586,11 +586,36 @@ test("Antigravity maps permission modes, linked folders and repeatable dirs", (t
 
   const auto = start((t.mock.restoreAll(), t), "agy", { mode: "auto" })
   assert.equal(auto.args[auto.args.indexOf("--mode") + 1], "auto")
+  assert.equal(settingsOf(auto.args).toolPermission, "request-review")
   assert.ok(!auto.args.includes("--dangerously-skip-permissions"))
+
+  const omitted = start((t.mock.restoreAll(), t), "agy")
+  assert.equal(omitted.args[omitted.args.indexOf("--mode") + 1], "accept-edits")
+  assert.equal(settingsOf(omitted.args).toolPermission, "request-review")
+  assert.ok(!omitted.args.includes("--dangerously-skip-permissions"))
+
+  t.mock.restoreAll()
+  const spawn = t.mock.method(childProcess, "spawn", () => {
+    throw Error("spawn should not be called")
+  })
+  assert.throws(
+    () =>
+      require("./providers.cjs").launch({
+        provider: "agy",
+        mode: "bogus",
+        prompt: "Edit these clips",
+        update: () => {},
+      }),
+    /Unsupported Antigravity permission mode/
+  )
+  assert.equal(spawn.mock.calls.length, 0)
 
   const full = start((t.mock.restoreAll(), t), "agy", { mode: "full" })
   assert.ok(full.args.includes("--dangerously-skip-permissions"))
   assert.ok(!full.args.includes("--mode"))
+  assert.deepEqual(settingsOf(full.args), {
+    artifactReviewPolicy: "always-proceed",
+  })
 
   const light = start((t.mock.restoreAll(), t), "agy", {
     mode: "ask",
@@ -840,4 +865,45 @@ test("Antigravity streams replies, tools, subagents, tokens, resume and errors",
 
   const queued = start((t.mock.restoreAll(), t), "agy")
   assert.equal(await queued.job.steer("More"), false)
+})
+
+test("Antigravity linked folder allow rules and auto mode fallback", () => {
+  const { linkedFolderRules, shouldRetryAutoMode } = require("./agents.cjs")
+  const links = new Set([
+    "/Users/demo/Clips",
+    "/Users/demo/Bad*(dir)",
+    "/Users/demo/New\nLine",
+  ])
+  const messages = [
+    {
+      assets: [
+        { linked: "/Users/demo/Clips" },
+        { linked: "/Users/demo/Unlinked" },
+        { linked: "/Users/demo/Bad*(dir)" },
+        { linked: "/Users/demo/New\nLine" },
+        { media: "clip.mp4" },
+      ],
+    },
+  ]
+  assert.deepEqual(linkedFolderRules("agy", messages, links), [
+    "read_file(/Users/demo/Clips)",
+  ])
+  assert.deepEqual(linkedFolderRules("claude", messages, links), [
+    "Read(//Users/demo/Clips/**)",
+    "Read(//Users/demo/New\nLine/**)",
+  ])
+  assert.deepEqual(linkedFolderRules("codex", messages, links), [])
+  assert.equal(
+    shouldRetryAutoMode("Error: flag provided but not defined: --mode"),
+    true
+  )
+  assert.equal(
+    shouldRetryAutoMode("Auto mode is unavailable for enterprise accounts"),
+    true
+  )
+  assert.equal(
+    shouldRetryAutoMode("unknown option '--permission-mode'"),
+    true
+  )
+  assert.equal(shouldRetryAutoMode("Authentication required"), false)
 })

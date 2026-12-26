@@ -518,6 +518,7 @@ test("Claude aliases resolve to the versions the CLI reports", async (t) => {
 
 test("Antigravity models group reasoning levels and preserve fixed-effort models", async (t) => {
   const { agyModels } = require("./model-settings.cjs")
+  const { defaultEffortFor } = await import("./src/modelChoices.ts")
   const root = await fs.mkdtemp(join(tmpdir(), "chop-agy-"))
   t.after(() => fs.rm(root, { recursive: true, force: true }))
   const output = [
@@ -553,10 +554,15 @@ test("Antigravity models group reasoning levels and preserve fixed-effort models
       levels: ["medium", "high"],
     },
   ])
+  assert.equal(defaultEffortFor("agy", "", "low", ""), "low")
+  assert.equal(defaultEffortFor("agy", "gemini-4-hydrogen", "low", ""), "")
+  assert.equal(defaultEffortFor("agy", "gemini-4-neon", "low", ""), "")
+  assert.equal(defaultEffortFor("claude", "sonnet", "low", ""), "low")
+  assert.equal(defaultEffortFor("codex", "gpt-6", "", "medium"), "medium")
 })
 
 test("generated titles keep the folder and never replace a chosen name", async (t) => {
-  const { titleFrom, fastModel } = require("./titles.cjs")
+  const { titleFrom, fastModel, titleOptions } = require("./titles.cjs")
   const root = await fs.mkdtemp(join(tmpdir(), "chop-titles-"))
   t.after(() => fs.rm(root, { recursive: true, force: true }))
   const library = await new Projects(root).open()
@@ -637,6 +643,41 @@ test("generated titles keep the folder and never replace a chosen name", async (
       ["gpt-5.6-luna", "gpt-6-luna", "gpt-6"].map((slug) => ({ slug }))
     ),
     "gpt-6-luna"
+  )
+  assert.deepEqual(
+    titleOptions("agy", {
+      models: [],
+      agyModels: [
+        { slug: "gemini-3.8-flash", levels: ["medium", "high"] },
+        { slug: "gemini-4-neon", levels: ["low", "high"] },
+      ],
+    }),
+    { model: "gemini-3.8-flash", effort: "" }
+  )
+  assert.deepEqual(
+    titleOptions("agy", {
+      models: [],
+      agyModels: [
+        { slug: "gemini-4-hydrogen", levels: ["low", "medium", "high"] },
+      ],
+    }),
+    { model: "gemini-4-hydrogen", effort: "low" }
+  )
+  assert.deepEqual(
+    titleOptions("agy", {
+      models: [],
+      agyModels: [{ slug: "gemini-pro-orchestrator-neon", levels: [] }],
+    }),
+    { model: "", effort: "" }
+  )
+  assert.deepEqual(titleOptions("agy", undefined), { model: "", effort: "" })
+  assert.deepEqual(titleOptions("claude", { models: [] }), {
+    model: "haiku",
+    effort: "low",
+  })
+  assert.deepEqual(
+    titleOptions("codex", { models: [{ slug: "gpt-6-luna" }] }),
+    { model: "gpt-6-luna", effort: "low" }
   )
 })
 

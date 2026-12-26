@@ -13,13 +13,19 @@ import "./activity.css"
 import Markdown from "react-markdown"
 import { WebLink } from "./WebLink"
 import { modelName } from "./modelChoices"
-import type { MenuItem, PlanLimit, Progress, Provider } from "./library"
+import {
+  isProvider,
+  providers,
+  type MenuItem,
+  type PlanLimit,
+  type Progress,
+  type Provider,
+} from "./library"
 export const names = {
   codex: "Codex",
   claude: "Claude Code",
   agy: "Antigravity",
 }
-const providers = ["codex", "claude", "agy"] as const
 export type Reasoning = {
   defaultModel: string
   defaultEffort: string
@@ -122,8 +128,7 @@ export function ProviderPicker({
     if (!selected || !button.isConnected || button.disabled) return
     if (selected.startsWith("agent:")) {
       const choice = selected.slice(6)
-      if (providers.includes(choice as (typeof providers)[number]))
-        choose(choice as Provider)
+      if (isProvider(choice)) choose(choice)
     }
     if (selected.startsWith("model:")) pickModel(selected.slice(6))
     if (selected.startsWith("effort:")) reasoning.pick(selected.slice(7))

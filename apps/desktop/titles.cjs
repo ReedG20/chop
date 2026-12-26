@@ -66,6 +66,23 @@ function fastModel(provider, codexModels, agyModels = []) {
   )
 }
 
+function titleOptions(provider, catalog) {
+  const model = catalog
+    ? fastModel(provider, catalog.models, catalog.agyModels)
+    : ""
+  const agyMatch =
+    provider === "agy"
+      ? catalog?.agyModels?.find((m) => m.slug === model)
+      : undefined
+  const effort =
+    provider === "agy"
+      ? agyMatch?.levels?.includes("low")
+        ? "low"
+        : ""
+      : "low"
+  return { model, effort }
+}
+
 function registerTitles({ enqueue, getLibrary, models, testing }) {
   const active = new Map()
   app.on("will-quit", () => active.forEach((job) => job?.stop()))
@@ -89,19 +106,7 @@ function registerTitles({ enqueue, getLibrary, models, testing }) {
     try {
       cwd = await fs.mkdtemp(join(app.getPath("temp"), "chop-title-"))
       const catalog = testing ? undefined : await models()
-      const model = catalog
-        ? fastModel(provider, catalog.models, catalog.agyModels)
-        : ""
-      const agyMatch =
-        provider === "agy"
-          ? catalog?.agyModels?.find((m) => m.slug === model)
-          : undefined
-      const effort =
-        provider === "agy"
-          ? agyMatch?.levels?.includes("low")
-            ? "low"
-            : ""
-          : "low"
+      const { model, effort } = titleOptions(provider, catalog)
       const job = launch({
         provider,
         mode: "ask",
@@ -139,4 +144,4 @@ function registerTitles({ enqueue, getLibrary, models, testing }) {
     }
   })
 }
-module.exports = { registerTitles, titleFrom, promptFor, fastModel }
+module.exports = { registerTitles, titleFrom, promptFor, fastModel, titleOptions }

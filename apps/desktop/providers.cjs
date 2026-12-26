@@ -1033,6 +1033,8 @@ function agy({ guidance, log, workers, finish, update, write, prompt, session })
   }
 }
 
+const agyModes = new Set(["ask", "quiet", "edit", "auto", "full"])
+
 // Per-session `--settings` overrides matching Antigravity's settings schema.
 // Deny rules and explicit toolPermission fence restricted and toolless turns
 // without modifying disk or relying on on-disk defaults.
@@ -1054,6 +1056,11 @@ function agySettings({ light, mode, allowed = [] }) {
     }
     return settings
   }
+  const effectiveMode = mode ?? "edit"
+  if (!agyModes.has(effectiveMode))
+    throw Error(
+      "Unsupported Antigravity permission mode: " + String(effectiveMode)
+    )
   const deny = {
     ask: [
       "write_file(*)",
@@ -1070,11 +1077,10 @@ function agySettings({ light, mode, allowed = [] }) {
       "read_url(*)",
       "execute_url(*)",
     ],
-  }[mode]
-  if (mode === "ask") settings.agentMode = ""
-  if (mode === "ask" || mode === "quiet" || mode === "edit")
-    settings.toolPermission = "request-review"
-  const allow = mode === "full" ? [] : allowed.filter(Boolean)
+  }[effectiveMode]
+  if (effectiveMode === "ask") settings.agentMode = ""
+  if (effectiveMode !== "full") settings.toolPermission = "request-review"
+  const allow = effectiveMode === "full" ? [] : allowed.filter(Boolean)
   if (deny?.length || allow.length) {
     settings.permissions = {
       ...(allow.length ? { allow } : {}),
@@ -1106,12 +1112,15 @@ function launch({
   const isCodex = provider === "codex"
   const isAgy = provider === "agy"
   const roots = mode === "ask" ? [] : writableRoots
+  const agyMode = mode ?? "edit"
+  if (isAgy && !light && !agyModes.has(agyMode))
+    throw Error("Unsupported Antigravity permission mode: " + String(agyMode))
   const agyModeArgs =
-    light || mode === "ask"
+    light || agyMode === "ask"
       ? []
-      : mode === "quiet" || mode === "edit"
+      : agyMode === "quiet" || agyMode === "edit"
         ? ["--mode", "accept-edits"]
-        : mode === "auto"
+        : agyMode === "auto"
           ? ["--mode", "auto"]
           : ["--dangerously-skip-permissions"]
   const args = isCodex
