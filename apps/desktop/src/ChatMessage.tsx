@@ -169,8 +169,10 @@ export function AttachmentDetails({
 
 function QueueActions({
   change,
+  canSteer = true,
 }: {
   change: (action: QueueAction) => Promise<void>
+  canSteer?: boolean
 }) {
   const [busy, setBusy] = useState(false)
   const run = (action: QueueAction) => async () => {
@@ -180,13 +182,15 @@ function QueueActions({
   }
   return (
     <>
-      <button
-        disabled={busy}
-        title="Send into the current response"
-        onClick={run("steer")}
-      >
-        <Icon icon={ArrowUp02Icon} size={13} strokeWidth={2} /> Send now
-      </button>
+      {canSteer && (
+        <button
+          disabled={busy}
+          title="Send into the current response"
+          onClick={run("steer")}
+        >
+          <Icon icon={ArrowUp02Icon} size={13} strokeWidth={2} /> Send now
+        </button>
+      )}
       <button
         disabled={busy}
         title="Move back to the message box"
@@ -217,7 +221,10 @@ export function ChatMessage({
   assets: Map<string, Asset>
   replay: (range: NonNullable<Asset["range"]>) => void
   // Present while the message waits for its turn. Actions need a running one.
-  queue?: { change?: (action: QueueAction) => Promise<void> }
+  queue?: {
+    canSteer?: boolean
+    change?: (action: QueueAction) => Promise<void>
+  }
   onNavigate?: (a: Asset) => void
 }) {
   const manage = useContext(ManageStyles)
@@ -323,7 +330,9 @@ export function ChatMessage({
       {queue && (
         <div className="queued">
           <small className="queued-note">Queued</small>
-          {queue.change && <QueueActions change={queue.change} />}
+          {queue.change && (
+            <QueueActions change={queue.change} canSteer={queue.canSteer} />
+          )}
         </div>
       )}
       {m.assets

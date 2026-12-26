@@ -11,10 +11,15 @@ let effort = process.argv.includes("--effort")
   : ""
 let resumed = process.argv.includes("--resume")
 let roots = process.argv.includes("--add-dir")
-  ? process.argv.slice(
-      process.argv.indexOf("--add-dir") + 1,
-      process.argv.indexOf("--verbose")
-    )
+  ? provider === "agy"
+    ? process.argv.reduce((list, arg, i, all) => {
+        if (arg === "--add-dir" && all[i + 1]) list.push(all[i + 1])
+        return list
+      }, [])
+    : process.argv.slice(
+        process.argv.indexOf("--add-dir") + 1,
+        process.argv.indexOf("--verbose")
+      )
   : []
 function workspaceTest(text) {
   const fs = require("node:fs")
@@ -87,7 +92,27 @@ function workspaceTest(text) {
     const sections = text.endsWith("Parallel sections")
     assert.equal(roots.length, sections ? 0 : 2)
     const worker = (key, kind) => {
-      if (provider === "codex")
+      if (provider === "agy")
+        send({
+          event: "step_update",
+          step_update: {
+            conversation_id: threadId,
+            step_index: key === "opening" ? 1 : 2,
+            state: kind === "started" ? "ACTIVE" : "DONE",
+            step_type: "tool",
+            tool_name: "invoke_subagent",
+            subagent_info: {
+              subagents: [
+                {
+                  type_name: "general",
+                  role: key,
+                  conversation_id: key,
+                },
+              ],
+            },
+          },
+        })
+      else if (provider === "codex")
         send({
           method: "item/completed",
           params: {
@@ -162,7 +187,7 @@ function workspaceTest(text) {
 }
 let afterPermission
 function respond(text) {
-  const naming = text.startsWith("Name this conversation.")
+  const naming = /(?:^|\n\n)Name this conversation\./.test(text)
   const subject = naming && /launch teaser/.test(text)
   // The quoted conversation must not trigger the scenarios below.
   if (naming) text = ""
@@ -173,7 +198,7 @@ function respond(text) {
     workspaceTest(text)
   )
     return
-  const refresh = text.startsWith("Style suggestions request")
+  const refresh = /(?:^|\n\n)Style suggestions request/.test(text)
   const management = text.match(
     /(Move|Rename|Remove|Review) (Marker Notes|Brush Notes|all styles)$/
   )
@@ -278,7 +303,7 @@ function respond(text) {
                 : "without changes")
           : refresh
             ? proposed
-            : text.startsWith("Style preview request")
+            : /(?:^|\n\n)Style preview request/.test(text)
               ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#222"/><text x="320" y="200" text-anchor="middle" font-size="72" fill="#f4b84d">Amber</text></svg>'
               : (resumed ? "Resumed" : "Connected") +
                 " with **" +
@@ -424,7 +449,39 @@ function respond(text) {
       "ffmpeg -i clip.mp4 token=do-not-log",
     ].entries()) {
       const key = "call-" + id
-      if (provider === "codex") {
+      if (provider === "agy") {
+        send({
+          event: "step_update",
+          step_update: {
+            conversation_id: threadId,
+            step_index: id + 1,
+            state: "ACTIVE",
+            step_type: "tool",
+            tool_name: "run_command",
+            tool_info: {
+              name: "run_command",
+              parameters: { CommandLine: command },
+            },
+          },
+        })
+        send({
+          event: "step_update",
+          step_update: {
+            conversation_id: threadId,
+            step_index: id + 1,
+            state: "DONE",
+            step_type: "tool",
+            tool_name: "run_command",
+            tool_info: {
+              name: "run_command",
+              parameters: { CommandLine: command },
+              ...(id === 0
+                ? { error: { type: "exit", message: "failed" } }
+                : {}),
+            },
+          },
+        })
+      } else if (provider === "codex") {
         const item = { id: key, type: "commandExecution", command }
         send({ method: "item/started", params: { threadId, item } })
         if (id === 0)
@@ -478,7 +535,51 @@ function respond(text) {
       })
     return
   }
-  if (provider === "codex") {
+  if (provider === "agy") {
+    send({
+      event: "init",
+      conversation_id: threadId,
+      init: {
+        cwd: process.cwd(),
+        permission_mode: "always-proceed",
+        model: model || "fixture-agy",
+      },
+    })
+    send({
+      event: "step_update",
+      step_update: {
+        conversation_id: threadId,
+        step_index: 1,
+        state: "DONE",
+        step_type: "agent_response",
+        text_delta: answer,
+        usage: {
+          input_tokens: 900,
+          output_tokens: 40,
+          thinking_tokens: 20,
+          cache_read_tokens: 300,
+          total_tokens: 940,
+        },
+      },
+    })
+    send({
+      event: "result",
+      result: {
+        conversation_id: threadId,
+        status: "SUCCESS",
+        response: answer,
+        duration_seconds: 0.4,
+        num_turns: 1,
+        usage: {
+          input_tokens: 900,
+          output_tokens: 40,
+          thinking_tokens: 20,
+          cache_read_tokens: 300,
+          total_tokens: 940,
+        },
+      },
+    })
+  } else if (provider === "codex") {
     send({
       method: "item/agentMessage/delta",
       params: { threadId, itemId: "m", delta: answer },
@@ -519,7 +620,17 @@ function respond(text) {
   }
 }
 createInterface({ input: process.stdin }).on("line", (line) => {
-  const { id, method, params, type, message } = JSON.parse(line)
+  const { id, method, params, type, event, message } = JSON.parse(line)
+  if (provider === "agy" && event === "user") {
+    const content =
+      typeof message?.content === "string"
+        ? message.content
+        : Array.isArray(message?.content)
+          ? message.content.map((block) => block.text || "").join("")
+          : ""
+    respond(content)
+    return
+  }
   if (id === 92 && JSON.parse(line).result.answers.style.answers[0] === "Pop")
     respond("answered")
   if (method === "initialize") send({ id, result: {} })

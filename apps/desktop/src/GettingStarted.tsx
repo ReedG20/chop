@@ -6,6 +6,7 @@ import {
   ChatGptIcon,
   ClaudeIcon,
   Copy01Icon,
+  GoogleGeminiIcon,
   RefreshIcon,
   Tick02Icon,
   Film01Icon,
@@ -15,6 +16,31 @@ import { Icon } from "./Icon"
 import { WorkspacePage } from "./WorkspacePage"
 import type { Provider } from "./library"
 import "./getting-started.css"
+
+const agents: {
+  id: Provider
+  name: string
+  icon: typeof ChatGptIcon
+}[] = [
+  { id: "codex", name: "Codex", icon: ChatGptIcon },
+  { id: "claude", name: "Claude Code", icon: ClaudeIcon },
+  { id: "agy", name: "Antigravity", icon: GoogleGeminiIcon },
+]
+const guides: Record<Provider, string> = {
+  codex: "https://developers.openai.com/codex/cli/",
+  claude: "https://code.claude.com/docs/en/quickstart",
+  agy: "https://antigravity.google/docs/getting-started?tab=cli",
+}
+const login: Record<Provider, string> = {
+  codex: "codex login",
+  claude: "claude auth login",
+  agy: "agy login",
+}
+const install: Record<Provider, string> = {
+  codex: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+  claude: "curl -fsSL https://claude.ai/install.sh | bash",
+  agy: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+}
 
 type Setup = {
   sample: () => Promise<void>
@@ -110,7 +136,7 @@ function ToolSetup({
   const [checking, setChecking] = useState("")
   const installed = !!tools[agent]
   const loaded = Object.keys(tools).length > 0
-  const codex = agent === "Codex"
+  const chosen = agents.find((choice) => choice.name === agent) ?? agents[0]
   const status = !loaded
     ? "Checking…"
     : !installed
@@ -154,49 +180,29 @@ function ToolSetup({
         asking. Limit this in Settings → Agents.
       </p>
       <div className="agent-tabs" role="group" aria-label="Editing agent">
-        <button
-          disabled={locked}
-          aria-pressed={codex}
-          onClick={() => choose("codex")}
-        >
-          <Icon icon={ChatGptIcon} size={19} />
-          Codex
-        </button>
-        <button
-          disabled={locked}
-          aria-pressed={!codex}
-          onClick={() => choose("claude")}
-        >
-          <Icon icon={ClaudeIcon} size={19} />
-          Claude Code
-        </button>
+        {agents.map((choice) => (
+          <button
+            key={choice.id}
+            data-agent={choice.id}
+            disabled={locked}
+            aria-pressed={chosen.id === choice.id}
+            onClick={() => choose(choice.id)}
+          >
+            <Icon icon={choice.icon} size={19} />
+            {choice.name}
+          </button>
+        ))}
       </div>
       <section>
         <div className="guide-row">
-          <GuideLink
-            href={
-              codex
-                ? "https://developers.openai.com/codex/cli/"
-                : "https://code.claude.com/docs/en/quickstart"
-            }
-          >
-            {agent + " CLI"}
-          </GuideLink>
+          <GuideLink href={guides[chosen.id]}>{agent + " CLI"}</GuideLink>
           <Readiness ready={signedIn} label={status} />
         </div>
         {needsLogin && (
           <div className="guide-steps" key={agent}>
             <TerminalHint installed={installed} />
             <Command
-              value={
-                installed
-                  ? codex
-                    ? "codex login"
-                    : "claude auth login"
-                  : codex
-                    ? "curl -fsSL https://chatgpt.com/codex/install.sh | sh"
-                    : "curl -fsSL https://claude.ai/install.sh | bash"
-              }
+              value={installed ? login[chosen.id] : install[chosen.id]}
             />
             <p>Return here when you’re done. Chop will check again.</p>
           </div>

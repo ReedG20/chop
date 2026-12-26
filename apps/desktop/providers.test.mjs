@@ -39,6 +39,7 @@ function start(t, provider, options = {}) {
   }
   return {
     args: spawn.mock.calls[0].arguments[1],
+    child,
     job,
     send,
     updates,
@@ -519,4 +520,324 @@ test("Claude versions that can't confirm a message leave it with the user", asyn
   })
   assert.equal(await steer, false)
   assert.equal((await other.job.result).text, "Finished")
+})
+
+test("Antigravity maps permission modes, linked folders and repeatable dirs", (t) => {
+  const settingsOf = (args) =>
+    JSON.parse(args[args.indexOf("--settings") + 1])
+
+  const ask = start(t, "agy", {
+    mode: "ask",
+    model: "gemini-4-neon",
+    effort: "high",
+    allowed: ["read_file(/Users/demo/Clips)"],
+  })
+  assert.deepEqual(ask.args.slice(0, 5), [
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--disable-slash-commands",
+  ])
+  assert.equal(ask.args[ask.args.indexOf("--model") + 1], "gemini-4-neon")
+  assert.equal(ask.args[ask.args.indexOf("--effort") + 1], "high")
+  assert.ok(!ask.args.includes("--mode"))
+  assert.ok(!ask.args.includes("--add-dir"))
+  assert.ok(!ask.args.includes("--dangerously-skip-permissions"))
+  assert.deepEqual(settingsOf(ask.args), {
+    artifactReviewPolicy: "always-proceed",
+    agentMode: "",
+    toolPermission: "request-review",
+    permissions: {
+      allow: ["read_file(/Users/demo/Clips)"],
+      deny: [
+        "write_file(*)",
+        "command(*)",
+        "unsandboxed(*)",
+        "mcp(*)",
+        "read_url(*)",
+        "execute_url(*)",
+      ],
+    },
+  })
+  assert.equal(ask.requests[0].event, "user")
+  assert.match(ask.requests[0].message.content, /Edit these clips$/)
+  assert.match(ask.requests[0].message.content, /HyperFrames/)
+
+  const quiet = start((t.mock.restoreAll(), t), "agy", { mode: "quiet" })
+  assert.equal(quiet.args[quiet.args.indexOf("--mode") + 1], "accept-edits")
+  assert.equal(settingsOf(quiet.args).toolPermission, "request-review")
+  assert.deepEqual(settingsOf(quiet.args).permissions.deny, [
+    "command(*)",
+    "unsandboxed(*)",
+    "mcp(*)",
+    "read_url(*)",
+    "execute_url(*)",
+  ])
+
+  const edit = start((t.mock.restoreAll(), t), "agy", { mode: "edit" })
+  assert.equal(edit.args[edit.args.indexOf("--mode") + 1], "accept-edits")
+  assert.equal(settingsOf(edit.args).toolPermission, "request-review")
+  const addDirs = edit.args.reduce((list, arg, index, all) => {
+    if (arg === "--add-dir") list.push(all[index + 1])
+    return list
+  }, [])
+  assert.deepEqual(addDirs, roots)
+
+  const auto = start((t.mock.restoreAll(), t), "agy", { mode: "auto" })
+  assert.equal(auto.args[auto.args.indexOf("--mode") + 1], "auto")
+  assert.ok(!auto.args.includes("--dangerously-skip-permissions"))
+
+  const full = start((t.mock.restoreAll(), t), "agy", { mode: "full" })
+  assert.ok(full.args.includes("--dangerously-skip-permissions"))
+  assert.ok(!full.args.includes("--mode"))
+
+  const light = start((t.mock.restoreAll(), t), "agy", {
+    mode: "ask",
+    light: true,
+    allowed: ["read_file(/Users/demo/Clips)"],
+  })
+  assert.ok(!light.args.includes("--mode"))
+  assert.deepEqual(settingsOf(light.args), {
+    artifactReviewPolicy: "always-proceed",
+    agentMode: "",
+    toolPermission: "strict",
+    permissions: {
+      deny: [
+        "read_file(*)",
+        "write_file(*)",
+        "command(*)",
+        "unsandboxed(*)",
+        "mcp(*)",
+        "read_url(*)",
+        "execute_url(*)",
+      ],
+    },
+  })
+})
+
+test("Antigravity streams replies, tools, subagents, tokens, resume and errors", async (t) => {
+  const { args, send, updates, requests, workers, job } = start(t, "agy", {
+    mode: "full",
+    session: "conv-parent",
+  })
+  assert.equal(args[args.indexOf("--resume") + 1], "conv-parent")
+  // Resumed turns avoid re-sending the base editing guidance.
+  assert.equal(requests[0].message.content, "Edit these clips")
+  send({
+    event: "init",
+    conversation_id: "conv-parent",
+    init: {
+      cwd: "/Videos/First take",
+      permission_mode: "always-proceed",
+      model: "gemini-4-neon-high",
+    },
+  })
+  send({
+    event: "step_update",
+    step_update: {
+      conversation_id: "conv-parent",
+      step_index: 1,
+      state: "ACTIVE",
+      step_type: "tool",
+      tool_name: "run_command",
+      tool_info: {
+        name: "run_command",
+        parameters: { CommandLine: "ffmpeg -i a.mp4 out.mp4" },
+      },
+    },
+  })
+  send({
+    event: "step_update",
+    step_update: {
+      conversation_id: "conv-parent",
+      step_index: 1,
+      state: "DONE",
+      step_type: "tool",
+      tool_name: "run_command",
+      tool_info: {
+        name: "run_command",
+        parameters: { CommandLine: "ffmpeg -i a.mp4 out.mp4" },
+      },
+    },
+  })
+  send({
+    event: "step_update",
+    step_update: {
+      conversation_id: "conv-parent",
+      step_index: 2,
+      state: "DONE",
+      step_type: "tool",
+      tool_name: "replace_file_content",
+      tool_info: {
+        name: "replace_file_content",
+        parameters: { TargetFile: "/Videos/First take/index.html" },
+      },
+    },
+  })
+  send({
+    event: "step_update",
+    step_update: {
+      conversation_id: "conv-parent",
+      step_index: 3,
+      state: "ACTIVE",
+      step_type: "tool",
+      tool_name: "invoke_subagent",
+      subagent_info: {
+        subagents: [
+          {
+            type_name: "general",
+            role: "Opening titles",
+            conversation_id: "private-sub-1",
+            log_uri: "file:///private/log.jsonl",
+          },
+        ],
+      },
+    },
+  })
+  assert.deepEqual(
+    workers().map((w) => [w.label, w.status]),
+    [["Opening titles", "running"]]
+  )
+  send({
+    event: "step_update",
+    step_update: {
+      conversation_id: "conv-parent",
+      step_index: 3,
+      state: "DONE",
+      step_type: "tool",
+      tool_name: "invoke_subagent",
+      subagent_info: {
+        subagents: [
+          {
+            type_name: "general",
+            role: "Opening titles",
+            conversation_id: "private-sub-1",
+          },
+        ],
+      },
+    },
+  })
+  send({
+    event: "step_update",
+    step_update: {
+      conversation_id: "conv-parent",
+      step_index: 4,
+      state: "ACTIVE",
+      step_type: "agent_response",
+      text_delta: "First ",
+    },
+  })
+  send({
+    event: "step_update",
+    step_update: {
+      conversation_id: "conv-parent",
+      step_index: 4,
+      state: "DONE",
+      step_type: "agent_response",
+      text_delta: "cut ready.",
+      usage: {
+        input_tokens: 1000,
+        output_tokens: 50,
+        cache_read_tokens: 400,
+        total_tokens: 1050,
+      },
+    },
+  })
+  assert.equal(updates.findLast((u) => u.text)?.text, "First cut ready.")
+  send({
+    event: "result",
+    result: {
+      conversation_id: "conv-parent",
+      status: "SUCCESS",
+      response: "First cut ready.",
+      usage: { input_tokens: 1000, output_tokens: 50, total_tokens: 1050 },
+    },
+  })
+  assert.deepEqual(await job.result, {
+    text: "First cut ready.",
+    session: "conv-parent",
+  })
+  assert.equal(
+    updates.find((u) => u.resolvedModel)?.resolvedModel,
+    "gemini-4-neon-high"
+  )
+  assert.deepEqual(
+    updates.findLast((u) => u.steps)?.steps.map((s) => s.label),
+    ["Running FFmpeg", "Updating the composition", "Delegating work"]
+  )
+  assert.deepEqual(
+    workers().map((w) => [w.label, w.status]),
+    [["Opening titles", "completed"]]
+  )
+  assert.equal(updates.findLast((u) => u.tokens)?.tokens, 1050)
+  assert.doesNotMatch(JSON.stringify(updates), /conv-parent|private-sub-1|log\.jsonl/)
+
+  const failure = start((t.mock.restoreAll(), t), "agy")
+  failure.send({
+    event: "result",
+    result: {
+      conversation_id: "",
+      status: "ERROR",
+      response: "",
+      error: "invalid model selection",
+    },
+  })
+  assert.deepEqual(await failure.job.result, {
+    error: "invalid model selection",
+  })
+
+  const signedOut = start((t.mock.restoreAll(), t), "agy")
+  signedOut.child.stderr.write(
+    "Authentication required. Please visit the URL to log in:\n  https://accounts.google.com/o/oauth2/auth?" +
+      "x".repeat(600) +
+      "\n"
+  )
+  assert.match((await signedOut.job.result).error, /agy login/)
+
+  const nonInteractiveAuth = start((t.mock.restoreAll(), t), "agy")
+  nonInteractiveAuth.child.stderr.write(
+    "Error: authentication required. Run 'agy login' to log in.\n"
+  )
+  assert.match((await nonInteractiveAuth.job.result).error, /agy login/)
+
+  const terminalSteps = start((t.mock.restoreAll(), t), "agy")
+  terminalSteps.send({
+    event: "step_update",
+    step_update: {
+      conversation_id: "conv-term",
+      step_index: 1,
+      state: "ACTIVE",
+      step_type: "tool",
+      tool_name: "invoke_subagent",
+      subagent_info: {
+        subagents: [{ role: "Color pass", conversation_id: "sub-term" }],
+      },
+    },
+  })
+  terminalSteps.send({
+    event: "step_update",
+    step_update: {
+      conversation_id: "conv-term",
+      step_index: 1,
+      state: "CANCELED",
+      step_type: "tool",
+      tool_name: "invoke_subagent",
+      subagent_info: {
+        subagents: [{ role: "Color pass", conversation_id: "sub-term" }],
+      },
+    },
+  })
+  assert.deepEqual(
+    terminalSteps.workers().map((w) => [w.label, w.status]),
+    [["Color pass", "stopped"]]
+  )
+  assert.equal(
+    terminalSteps.updates.findLast((u) => u.steps)?.steps[0].failed,
+    true
+  )
+  assert.ok(terminalSteps.updates.findLast((u) => u.steps)?.steps[0].ended)
+
+  const queued = start((t.mock.restoreAll(), t), "agy")
+  assert.equal(await queued.job.steer("More"), false)
 })

@@ -371,7 +371,16 @@ function agents(handle, getLibrary, testing) {
                     )
                     .map((a) => "Read(/" + a.linked + "/**)"),
                 ]
-              : [],
+              : provider === "agy"
+                ? sent
+                    .flatMap((m) => m.assets)
+                    .filter(
+                      (a) =>
+                        library.links.has(a.linked) &&
+                        !/[()*?[\]{}!\\\r\n]/.test(a.linked)
+                    )
+                    .map((a) => "read_file(" + a.linked + ")")
+                : [],
         }
         job.process = launch(request)
         update({ inputId: randomUUID() })
@@ -381,7 +390,9 @@ function agents(handle, getLibrary, testing) {
           job.mode === "auto" &&
           !job.cancelled &&
           !job.state.text &&
-          /--permission-mode|approvalsReviewer|auto_review/.test(result.error)
+          /--permission-mode|--mode|auto mode|approvalsReviewer|auto_review/i.test(
+            result.error
+          )
         ) {
           await job.delivery?.catch(() => {})
           job.process = launch({ ...request, mode: "edit" })
@@ -571,17 +582,19 @@ function agents(handle, getLibrary, testing) {
       const levels =
         provider === "claude"
           ? ["low", "medium", "high", "xhigh", "max"]
-          : [
-              "none",
-              "minimal",
-              "low",
-              "medium",
-              "high",
-              "xhigh",
-              "max",
-              "ultra",
-              "persistent",
-            ]
+          : provider === "agy"
+            ? ["none", "low", "medium", "high", "xhigh", "max"]
+            : [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra",
+                "persistent",
+              ]
       if (effort !== "" && !levels.includes(effort))
         throw Error("Invalid reasoning effort")
       if (
@@ -595,7 +608,7 @@ function agents(handle, getLibrary, testing) {
       const record = library.records.get(id)
       const thread = record && threadFor(record.video, threadId)
       if (
-        !["codex", "claude"].includes(provider) ||
+        !["codex", "claude", "agy"].includes(provider) ||
         !thread?.messages.length ||
         jobs.has(id) ||
         thread.messages.at(-1)?.role === "assistant"

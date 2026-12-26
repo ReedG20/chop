@@ -440,9 +440,15 @@ test("model labels use profile, cache and Claude preferences without exposing ot
       ],
     })
   )
+  await fs.mkdir(join(root, ".gemini", "antigravity-cli"), { recursive: true })
+  await fs.writeFile(
+    join(root, ".gemini", "antigravity-cli", "settings.json"),
+    JSON.stringify({ model: "Gemini Neon (Extra)", apiKey: "private" })
+  )
   assert.deepEqual(await modelSettings(root, env), {
     codex: { model: "cut", effort: "high" },
     claude: { model: "sonnet", effort: "low" },
+    agy: { model: "Gemini Neon", effort: "xhigh" },
     models: [{ slug: "cut", levels: ["high"], defaultEffort: "medium" }],
   })
   await fs.writeFile(join(root, "config.toml"), "invalid")
@@ -510,6 +516,45 @@ test("Claude aliases resolve to the versions the CLI reports", async (t) => {
   )
 })
 
+test("Antigravity models group reasoning levels and preserve fixed-effort models", async (t) => {
+  const { agyModels } = require("./model-settings.cjs")
+  const root = await fs.mkdtemp(join(tmpdir(), "chop-agy-"))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  const output = [
+    "Fetching available models...",
+    "MODEL                         NAME",
+    "Error:                        ignored",
+    "gemini-4-neon-xhigh           Gemini Neon (XHigh) (current)",
+    "gemini-4-neon-high            Gemini Neon (High)",
+    "gemini-4-neon-low             Gemini Neon (Low)",
+    "gemini-pro-orchestrator-neon  Orchestrator (Neon) (default)",
+    "gemini-3.8-flash-high         Gemini 3.8 Flash (High)",
+    "gemini-3.8-flash-medium       Gemini 3.8 Flash (Medium)",
+  ].join("\n")
+  await fs.writeFile(
+    join(root, "agy"),
+    "#!/bin/sh\ncat <<'EOF'\n" + output + "\nEOF\n",
+    { mode: 0o755 }
+  )
+  assert.deepEqual(await agyModels(root, { PATH: root + ":/bin" }), [
+    {
+      slug: "gemini-4-neon",
+      label: "Gemini Neon",
+      levels: ["low", "high", "xhigh"],
+    },
+    {
+      slug: "gemini-pro-orchestrator-neon",
+      label: "Orchestrator (Neon)",
+      levels: [],
+    },
+    {
+      slug: "gemini-3.8-flash",
+      label: "Gemini 3.8 Flash",
+      levels: ["medium", "high"],
+    },
+  ])
+})
+
 test("generated titles keep the folder and never replace a chosen name", async (t) => {
   const { titleFrom, fastModel } = require("./titles.cjs")
   const root = await fs.mkdtemp(join(tmpdir(), "chop-titles-"))
@@ -568,6 +613,24 @@ test("generated titles keep the folder and never replace a chosen name", async (
   assert.equal(titleFrom("NONE"), "")
   assert.equal(titleFrom("I can help with that. ".repeat(6)), "")
   assert.equal(fastModel("claude", []), "haiku")
+  assert.equal(
+    fastModel(
+      "agy",
+      [],
+      ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash"].map(
+        (slug) => ({ slug })
+      )
+    ),
+    "gemini-3.8-flash"
+  )
+  assert.equal(
+    fastModel(
+      "agy",
+      [],
+      ["gemini-4-neon", "gemini-4-hydrogen"].map((slug) => ({ slug }))
+    ),
+    "gemini-4-hydrogen"
+  )
   assert.equal(
     fastModel(
       "codex",

@@ -46,8 +46,18 @@ const promptFor = (thread) =>
 
 // Naming a thread is a small job. Use the fastest model the CLI offers and
 // fall back to the CLI's own default when none is recognizable.
-function fastModel(provider, codexModels) {
+function fastModel(provider, codexModels, agyModels = []) {
   if (provider === "claude") return "haiku"
+  if (provider === "agy") {
+    for (const pattern of [/\bflash\b/i, /\bhydrogen\b/i, /\bhelium\b/i]) {
+      const match = agyModels
+        .map((m) => m.slug)
+        .filter((slug) => pattern.test(slug))
+        .sort((a, b) => b.localeCompare(a, "en", { numeric: true }))[0]
+      if (match) return match
+    }
+    return ""
+  }
   return (
     codexModels
       .map((m) => m.slug)
@@ -67,7 +77,7 @@ function registerTitles({ enqueue, getLibrary, models, testing }) {
     if (
       event.senderFrame !== event.sender.mainFrame ||
       !source?.messages.length ||
-      !["codex", "claude"].includes(provider) ||
+      !["codex", "claude", "agy"].includes(provider) ||
       active.has(threadId)
     )
       return false
@@ -78,13 +88,27 @@ function registerTitles({ enqueue, getLibrary, models, testing }) {
     let cwd, timer
     try {
       cwd = await fs.mkdtemp(join(app.getPath("temp"), "chop-title-"))
+      const catalog = testing ? undefined : await models()
+      const model = catalog
+        ? fastModel(provider, catalog.models, catalog.agyModels)
+        : ""
+      const agyMatch =
+        provider === "agy"
+          ? catalog?.agyModels?.find((m) => m.slug === model)
+          : undefined
+      const effort =
+        provider === "agy"
+          ? agyMatch?.levels?.includes("low")
+            ? "low"
+            : ""
+          : "low"
       const job = launch({
         provider,
         mode: "ask",
         interactive: false,
         light: true,
-        model: testing ? "" : fastModel(provider, (await models()).models),
-        effort: "low",
+        model,
+        effort,
         testing,
         cwd,
         guidance,

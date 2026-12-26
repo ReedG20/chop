@@ -275,6 +275,7 @@ private struct SettingsContent: View {
       Picker("Default agent", selection: model.choice("provider", \.provider)) {
         Text("Codex").tag("codex")
         Text("Claude Code").tag("claude")
+        Text("Antigravity").tag("agy")
       }.onChange(of: state.provider) {
         custom = ""
         showCustom = false
