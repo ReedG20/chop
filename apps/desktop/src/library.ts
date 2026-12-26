@@ -26,7 +26,7 @@ export type MenuItem = {
   enabled?: boolean
   children?: MenuItem[]
 }
-export type Provider = "codex" | "claude"
+export type Provider = "codex" | "claude" | "opencode"
 export type StyleSuggestion = Style & {
   operation: "create" | "update" | "remove"
   requestedName?: string
@@ -47,6 +47,10 @@ export type ModelSettings = Record<
     slug: string
     resolved: string
     older: boolean
+    levels: string[]
+  }[]
+  opencodeModels?: {
+    slug: string
     levels: string[]
   }[]
 }

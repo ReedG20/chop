@@ -1,4 +1,4 @@
-const { spawn } = require("node:child_process")
+const { spawn, execFile } = require("node:child_process")
 const { readFile, realpath } = require("node:fs/promises")
 const { tmpdir } = require("node:os")
 const { join } = require("node:path")
@@ -55,6 +55,7 @@ exports.modelSettings = async function modelSettings(home, env = process.env) {
           settings.effortLevel
       ),
     },
+    opencode: { model: "", effort: "" },
   }
 }
 
@@ -147,4 +148,66 @@ exports.claudeModels = async function claudeModels(home, env = process.env) {
     })
   }
   return known.models
+}
+
+let opencodeKnown
+// OpenCode fronts many providers. Its model list is the set of all models
+// signed in or configured, in provider/model form. Offer its reasoning
+// variants as effort levels; the CLI ignores a variant a model lacks.
+exports.opencodeModels = async function opencodeModels(
+  home,
+  env = process.env
+) {
+  const path = [
+    env.PATH,
+    join(home, ".local/bin"),
+    join(home, ".bun/bin"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+  ].join(":")
+  let command
+  for (const folder of path.split(":")) {
+    if (!folder) continue
+    command = await realpath(join(folder, "opencode")).catch(() => undefined)
+    if (command) break
+  }
+  if (!command) return []
+  const now = Date.now()
+  if (
+    opencodeKnown?.command !== command ||
+    now - opencodeKnown.time > 3600000
+  ) {
+    const childEnv = { ...env, PATH: path }
+    delete childEnv.ELECTRON_RUN_AS_NODE
+    const entry = {
+      command,
+      time: now,
+      models: new Promise((resolve) => {
+        execFile(
+          command,
+          ["models"],
+          { env: childEnv, timeout: 12000, maxBuffer: 2 * 1024 * 1024 },
+          (error, stdout) => {
+            if (error) return resolve([])
+            const slugs = new Set()
+            for (const line of String(stdout).split(/\r?\n/)) {
+              const slug = line.trim()
+              if (/^[^\s#]+\/[^\s#]+$/.test(slug)) slugs.add(slug)
+            }
+            resolve(
+              [...slugs].map((slug) => ({
+                slug,
+                levels: ["low", "medium", "high", "max"],
+              }))
+            )
+          }
+        )
+      }),
+    }
+    opencodeKnown = entry
+    void entry.models.then((models) => {
+      if (!models.length) entry.time = now - 3600000 + 60000
+    })
+  }
+  return opencodeKnown.models
 }
