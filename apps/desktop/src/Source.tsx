@@ -1,3 +1,4 @@
+import { device } from "./platform"
 import { useRef, useState, useEffect } from "react"
 import { Icon } from "./Icon"
 import { SearchField } from "./SearchField"
@@ -185,7 +186,11 @@ export function Source({
         {speech && !words.length && (
           <button
             className="pill"
-            title="Transcribe English on this Mac. The first use downloads a 488 MB speech model."
+            title={
+              "Transcribe English on this " +
+              device +
+              ". The first use downloads a 488 MB speech model."
+            }
             data-command={busy ? "Cancel transcription" : "Transcribe locally"}
             onClick={transcribe}
           >

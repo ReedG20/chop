@@ -1,7 +1,8 @@
 const { createReadStream } = require("node:fs")
-const { stat } = require("node:fs/promises")
+const { open, stat } = require("node:fs/promises")
 const { extname } = require("node:path")
 const { Readable } = require("node:stream")
+const { windows } = require("./platform.cjs")
 const types = {
   mp4: "video/mp4",
   m4v: "video/mp4",
@@ -19,6 +20,25 @@ const types = {
 function mediaType(path) {
   const ext = extname(path).slice(1).toLowerCase()
   return Object.hasOwn(types, ext) ? types[ext] : undefined
+}
+// A paused player leaves its response half read. Windows can't move or trash a
+// folder while a file inside it is open, so only hold the file during a read.
+function readParts(path, start, end) {
+  return new ReadableStream({
+    async pull(controller) {
+      const file = await open(path)
+      try {
+        const part = Buffer.allocUnsafe(Math.min(end - start + 1, 512 * 1024))
+        const { bytesRead } = await file.read(part, 0, part.length, start)
+        if (!bytesRead) throw Error("This file changed while it was playing.")
+        start += bytesRead
+        controller.enqueue(new Uint8Array(part.subarray(0, bytesRead)))
+      } finally {
+        await file.close()
+      }
+      if (start > end) controller.close()
+    },
+  })
 }
 // Chromium seeks by requesting byte ranges. A full file response to every
 // request makes larger sources behave like a non-seekable live stream.
@@ -51,9 +71,11 @@ async function streamMedia(path, request) {
   const body =
     request.method === "HEAD" || !size
       ? null
-      : Readable.toWeb(createReadStream(path, { start, end }), {
-          strategy: { highWaterMark: 2 },
-        })
+      : windows
+        ? readParts(path, start, end)
+        : Readable.toWeb(createReadStream(path, { start, end }), {
+            strategy: { highWaterMark: 2 },
+          })
   return new Response(body, { headers, status: range ? 206 : 200 })
 }
 module.exports = { mediaType, streamMedia }

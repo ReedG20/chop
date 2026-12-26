@@ -1,4 +1,3 @@
-const { spawn } = require("node:child_process")
 const { join, extname } = require("node:path")
 const fs = require("node:fs/promises")
 const { randomUUID } = require("node:crypto")
@@ -12,6 +11,12 @@ const {
 } = require("./projects.cjs")
 
 const { styleTitle } = require("./style-name.mjs")
+const {
+  windows,
+  spawnCancellable,
+  toolEnv,
+  removeFolder,
+} = require("./platform.cjs")
 const { links, referenceFrame, cutFrame } = require("./style-media.cjs")
 const { suggestions, suggestionFile, dismiss } = require("./suggestions.cjs")
 const validId = (id) => /^[0-9a-f-]{36}$/.test(id)
@@ -232,17 +237,13 @@ async function download(root, url, signal) {
     const standalone = require("node:fs").existsSync(python)
     const moduleDir = join(__dirname, "node_modules", "chop-downloader")
     const bundled = require("node:fs").existsSync(join(moduleDir, "yt_dlp"))
-    const env = {
-      ...process.env,
+    const env = toolEnv({
       ...(standalone && { ELECTRON_RUN_AS_NODE: "1" }),
-      PATH:
-        process.env.PATH +
-        ":/opt/homebrew/bin:/usr/local/bin:" +
-        require("node:os").homedir() +
-        "/.local/bin",
       PYTHONPATH: moduleDir,
       PYTHONDONTWRITEBYTECODE: "1",
-    }
+      // Titles come back through a pipe, which is not UTF-8 on Windows.
+      PYTHONUTF8: "1",
+    })
     const args = [
       "--ignore-config",
       "--no-playlist",
@@ -269,10 +270,16 @@ async function download(root, url, signal) {
       "--",
       link.href,
     ]
-    const child = spawn(
-      standalone ? python : bundled ? "python3" : "yt-dlp",
+    const child = spawnCancellable(
       standalone
-        ? ["-I", "-B", "-m", "yt_dlp", ...args]
+        ? python
+        : bundled
+          ? windows
+            ? "python"
+            : "python3"
+          : "yt-dlp",
+      standalone
+        ? ["-I", "-B", "-X", "utf8", "-m", "yt_dlp", ...args]
         : bundled
           ? ["-m", "yt_dlp", ...args]
           : args,
@@ -296,7 +303,11 @@ async function download(root, url, signal) {
         code === 0
           ? resolve()
           : reject(
-              Error(reason.trim().split("\n").at(-1) || "Video unavailable.")
+              Error(
+                signal.aborted
+                  ? "Download cancelled."
+                  : reason.trim().split("\n").at(-1) || "Video unavailable."
+              )
             )
       )
     })
@@ -328,7 +339,7 @@ async function download(root, url, signal) {
       src: "chop://downloads/" + media,
     }
   } finally {
-    await fs.rm(work, { recursive: true, force: true })
+    await removeFolder(work)
   }
 }
 async function changeStyle(library, id, next, trash) {

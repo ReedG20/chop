@@ -5,6 +5,16 @@ const fs = require("node:fs/promises")
 const { join, dirname, basename } = require("node:path")
 const { pathToFileURL } = require("node:url")
 const { Projects, atomic, mediaName, videoAssets } = require("./projects.cjs")
+const {
+  mac,
+  command,
+  findTool,
+  openTerminal,
+  rename,
+  toolEnv,
+  toolPath,
+  windows,
+} = require("./platform.cjs")
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -133,6 +143,8 @@ function register(testing, shareExports) {
             header,
           }) => {
             if (label === "-") return { type: "separator" }
+            // Elsewhere “&” marks the letter that picks an item.
+            if (!mac) label = label.replaceAll("&", "&&")
             if (header) return { type: "header", label, enabled: false }
             return {
               label,
@@ -201,7 +213,9 @@ function register(testing, shareExports) {
     "openTerminal",
     async () =>
       testing ||
-      !(await shell.openPath("/System/Applications/Utilities/Terminal.app"))
+      (mac
+        ? !(await shell.openPath("/System/Applications/Utilities/Terminal.app"))
+        : openTerminal(app.getPath("home")))
   )
   handle("openLink", async (text) => {
     if (typeof text !== "string" || !/^https?:\/\//i.test(text)) return false
@@ -255,8 +269,10 @@ function register(testing, shareExports) {
     app.prependListener("before-quit", confirm)
     app.on("browser-window-created", (_, w) =>
       w.on("close", (event) => {
-        if (!w.isFocusable()) return
-        if (!stopping && jobs.size) {
+        // Settings closes on its own. Work belongs to the workspace.
+        if (!w.isFocusable() || w.getParentWindow()) return
+        // Only the Mac dock can bring back a hidden window.
+        if (mac && !stopping && jobs.size) {
           event.preventDefault()
           w.hide()
           return
@@ -418,27 +434,20 @@ function register(testing, shareExports) {
       return "Unavailable"
     if (testing) return "Signed in"
     const codex = agent === "Codex"
+    const tool = command(
+      codex ? "codex" : "claude",
+      codex ? ["login", "status"] : ["auth", "status", "--json"],
+      toolEnv()
+    )
     try {
       const { stdout } = await require("node:util").promisify(
         require("node:child_process").execFile
-      )(
-        codex ? "codex" : "claude",
-        codex ? ["login", "status"] : ["auth", "status", "--json"],
-        {
-          cwd: app.getPath("home"),
-          timeout: 7000,
-          env: {
-            ...process.env,
-            PATH: [
-              process.env.PATH,
-              join(app.getPath("home"), ".local/bin"),
-              join(app.getPath("home"), ".bun/bin"),
-              "/opt/homebrew/bin",
-              "/usr/local/bin",
-            ].join(":"),
-          },
-        }
-      )
+      )(tool.file, tool.args, {
+        cwd: app.getPath("home"),
+        timeout: 7000,
+        windowsHide: true,
+        env: tool.env,
+      })
       return codex || JSON.parse(stdout).loggedIn ? "Signed in" : "Sign in"
     } catch (e) {
       return e.code === 1 ? "Sign in" : "Check in Terminal"
@@ -446,14 +455,8 @@ function register(testing, shareExports) {
   })
   handle("tools", () => {
     const exists = require("node:fs").existsSync
-    const folders = [
-      ...process.env.PATH.split(":"),
-      "/opt/homebrew/bin",
-      "/usr/local/bin",
-      join(app.getPath("home"), ".local/bin"),
-      join(app.getPath("home"), ".bun/bin"),
-    ]
-    const has = (cmd) => folders.some((folder) => exists(join(folder, cmd)))
+    const path = toolPath()
+    const has = (cmd) => !!findTool(cmd, path)
     return {
       Codex: has("codex"),
       "Claude Code": has("claude"),
@@ -464,7 +467,7 @@ function register(testing, shareExports) {
       "yt-dlp":
         exists(require("./media-tools.cjs").python) ||
         has("yt-dlp") ||
-        (has("python3") &&
+        (has(windows ? "python" : "python3") &&
           exists(join(__dirname, "node_modules/chop-downloader/yt_dlp"))),
     }
   })
@@ -544,10 +547,7 @@ function register(testing, shareExports) {
   handle("pools", () => library.mediaList())
   const trash = testing
     ? (file) =>
-        fs.rename(
-          file,
-          join(app.getPath("userData"), "trashed-" + randomUUID())
-        )
+        rename(file, join(app.getPath("userData"), "trashed-" + randomUUID()))
     : (file) => shell.trashItem(file)
   const checkIdle = (id) => {
     if (jobs.has(id) || speech.has(id) || reviews.has(id))

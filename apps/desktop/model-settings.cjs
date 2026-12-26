@@ -4,6 +4,7 @@ const { tmpdir } = require("node:os")
 const { join } = require("node:path")
 const { createInterface } = require("node:readline")
 const { parse } = require("smol-toml")
+const { findTool, toolEnv, toolPath } = require("./platform.cjs")
 
 async function load(path, decode = JSON.parse) {
   try {
@@ -63,8 +64,9 @@ exports.modelSettings = async function modelSettings(home, env = process.env) {
 function handshake(command, env) {
   return new Promise((resolve) => {
     const child = spawn(
-      command,
+      command.file,
       [
+        ...command.args,
         "-p",
         "--verbose",
         "--strict-mcp-config",
@@ -76,7 +78,12 @@ function handshake(command, env) {
         "--output-format",
         "stream-json",
       ],
-      { cwd: tmpdir(), env, stdio: ["pipe", "pipe", "ignore"] }
+      {
+        cwd: tmpdir(),
+        env: { ...env, ...command.env },
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "ignore"],
+      }
     )
     const finish = (models = []) => {
       clearTimeout(timer)
@@ -121,25 +128,17 @@ function handshake(command, env) {
 let known
 // Updating the CLI changes its real path, which refreshes the list at once.
 exports.claudeModels = async function claudeModels(home, env = process.env) {
-  const path = [
-    env.PATH,
-    join(home, ".local/bin"),
-    join(home, ".bun/bin"),
-    "/opt/homebrew/bin",
-    "/usr/local/bin",
-  ].join(":")
-  let command
-  for (const folder of path.split(":")) {
-    command = await realpath(join(folder, "claude")).catch(() => undefined)
-    if (command) break
-  }
-  if (!command) return []
+  const path = toolPath(env, home)
+  const tool = findTool("claude", path)
+  if (!tool) return []
+  const program = tool.args[0] ?? tool.file
+  const command = await realpath(program).catch(() => program)
   const now = Date.now()
   if (known?.command !== command || now - known.time > 3600000) {
-    const childEnv = { ...env, PATH: path }
+    const childEnv = toolEnv({ PATH: path }, env)
     delete childEnv.ELECTRON_RUN_AS_NODE
     delete childEnv.CLAUDECODE
-    const entry = { command, time: now, models: handshake(command, childEnv) }
+    const entry = { command, time: now, models: handshake(tool, childEnv) }
     known = entry
     // Retry soon if the CLI was busy updating or signed out.
     void entry.models.then((models) => {

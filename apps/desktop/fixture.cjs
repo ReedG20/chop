@@ -243,8 +243,13 @@ function respond(text) {
     assert.equal(zip.kind, "file")
     assert.equal(
       require("node:child_process").execFileSync(
-        "/usr/bin/unzip",
-        ["-p", zip.file, "Logos/colors.txt"],
+        ...(process.platform === "win32"
+          ? [
+              // The one in System32 reads ZIP files. Git also ships a “tar”.
+              process.env.SystemRoot + "\\System32\\tar.exe",
+              ["-xOf", zip.file, "Logos/colors.txt"],
+            ]
+          : ["/usr/bin/unzip", ["-p", zip.file, "Logos/colors.txt"]]),
         { encoding: "utf8" }
       ),
       "indigo"

@@ -11,9 +11,11 @@
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc -b && tsc --noEmit -p convex",
     "preview": "vite preview",
-    "start": "env -u ELECTRON_RUN_AS_NODE electron .",
+    "start": "node start.mjs",
     "setup:downloads": "uv pip install --python \">=3.11\" --target node_modules/chop-downloader yt-dlp==2026.12.12",
     "package:mac": "node package-mac.mjs",
+    "package:win": "node package-desktop.mjs win32",
+    "package:linux": "node package-desktop.mjs linux",
     "release:mac": "node package-mac.mjs --release"
   },
   "dependencies": {
@@ -52,6 +54,7 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "eslint": "^10",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",

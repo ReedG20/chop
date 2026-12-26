@@ -12,6 +12,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import appIcon from "../art/chop.png"
 import { Icon } from "./Icon"
+import { device, mac, platform } from "./platform"
 import { WorkspacePage } from "./WorkspacePage"
 import type { Provider } from "./library"
 import "./getting-started.css"
@@ -26,6 +27,24 @@ type Setup = {
   locked: boolean
   hasComposer: boolean
 }
+const windows = platform === "win32"
+// The terminal Chop opens, and how to find it when that fails.
+const terminal = windows ? "PowerShell" : "Terminal"
+const findTerminal = mac
+  ? "Open Terminal from Spotlight."
+  : windows
+    ? "Open PowerShell from the Start menu."
+    : "Open a terminal from your app menu."
+const install = windows
+  ? {
+      codex:
+        'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
+      claude: "irm https://claude.ai/install.ps1 | iex",
+    }
+  : {
+      codex: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+      claude: "curl -fsSL https://claude.ai/install.sh | bash",
+    }
 export type GuidePage = "welcome" | "setup"
 
 function GuideLink({ href, children }: { href: string; children: string }) {
@@ -49,10 +68,10 @@ function TerminalHint({ installed }: { installed: boolean }) {
           setFailed(!opened)
         }}
       >
-        Terminal
+        {terminal}
         <Icon icon={ArrowUpRight01Icon} size={13} />
       </button>
-      .{failed && <span role="alert"> Open Terminal from Spotlight.</span>}
+      .{failed && <span role="alert"> {findTerminal}</span>}
     </p>
   )
 }
@@ -125,7 +144,12 @@ function ToolSetup({
       .authStatus(agent)
       .catch(() => "Check in Terminal")
       .then((status) => {
-        if (!cancelled) setAuth({ agent, tools, status })
+        if (!cancelled)
+          setAuth({
+            agent,
+            tools,
+            status: status.replace("Terminal", terminal),
+          })
       })
     return () => {
       cancelled = true
@@ -150,8 +174,8 @@ function ToolSetup({
             ? "Choose an agent to edit with."
             : "Choose an agent for this video."}{" "}
         The agent receives your prompt and project context. By default it has
-        full access: it can run commands and change any file on your Mac without
-        asking. Limit this in Settings → Agents.
+        full access: it can run commands and change any file on your {device}{" "}
+        without asking. Limit this in Settings → Agents.
       </p>
       <div className="agent-tabs" role="group" aria-label="Editing agent">
         <button
@@ -194,8 +218,8 @@ function ToolSetup({
                     ? "codex login"
                     : "claude auth login"
                   : codex
-                    ? "curl -fsSL https://chatgpt.com/codex/install.sh | sh"
-                    : "curl -fsSL https://claude.ai/install.sh | bash"
+                    ? install.codex
+                    : install.claude
               }
             />
             <p>Return here when you’re done. Chop will check again.</p>

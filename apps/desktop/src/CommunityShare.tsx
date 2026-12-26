@@ -1,3 +1,4 @@
+import { device } from "./platform"
 import { SearchField } from "./SearchField"
 import { useEffect, useMemo, useState } from "react"
 import { useAction } from "convex/react"
@@ -262,7 +263,7 @@ export function Publish({
                   options.length +
                   " selected. Up to three stills, cover first. "
                 : "No still images available. "}
-            Videos and other files stay on this Mac.
+            Videos and other files stay on this {device}.
           </p>
           {options.length > 0 && (
             <div>

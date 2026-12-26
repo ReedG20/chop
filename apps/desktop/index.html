@@ -6,6 +6,7 @@
     <title>Chop</title>
     <script>
       const root = document.documentElement
+      root.dataset.platform = window.chop?.platform ?? "darwin"
       const preference = localStorage.theme
       root.dataset.appearance = ["light", "dark"].includes(preference) ? preference : "system"
       root.dataset.theme = root.dataset.appearance === "system"

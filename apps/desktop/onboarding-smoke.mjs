@@ -103,11 +103,13 @@ try {
   await button("Check again").click()
   await expect(button("Copy codex login")).toBeVisible()
   await shot("guide-sign-in")
-  await button("Terminal").press("Enter")
+  await button(process.platform === "win32" ? "PowerShell" : "Terminal").press(
+    "Enter"
+  )
   await button("Copy codex login").press("Enter")
   await expect(p.getByText("Copied")).toBeVisible()
   expect(await p.evaluate(() => globalThis.copiedCommand)).toBe("codex login")
-  await key("Meta+[")
+  await key("ControlOrMeta+[")
   await expect(welcome).toBeFocused()
   await key("Enter")
   await button("Claude Code").click()
@@ -157,21 +159,24 @@ try {
   await expect(button("Edit timeline")).toBeVisible()
   const film = p.frameLocator(".composition").frameLocator("iframe")
   await expect(film.locator("#title")).toHaveText("Orbit")
-  await key("Meta+k")
+  await key("ControlOrMeta+k")
   await p.keyboard.type("Set up Chop")
   await key("Enter")
   await expect(button("Back to video")).toBeInViewport()
   await key("Escape")
   await expect(button("Edit timeline")).toBeVisible()
-  await key("Meta+[")
+  await key("ControlOrMeta+[")
   await expect(entry).toHaveText("My unsent idea")
   await p.reload()
   await expect(entry).toHaveText("My unsent idea")
-  expect(
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows().every((w) => !w.isVisible())
-    )
-  ).toBe(true)
+  if (!process.env.CHOP_TEST_DISPLAY)
+    expect(
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().every(
+          (w) => !w.isVisible() || !w.getOpacity()
+        )
+      )
+    ).toBe(true)
   console.log(
     "Passed onboarding, tool checks, empty editor, optional sample and draft recovery"
   )

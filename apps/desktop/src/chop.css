@@ -1,8 +1,16 @@
+/* By family name Windows only offers whole weights. Loaded as a face, its
+   variable font covers the intermediate ones too. Windows 10 lacks the font. */
+@font-face {
+  font-family: "Windows UI";
+  src: local("Segoe UI Variable Text");
+  font-weight: 300 700;
+}
 /* macOS supplies the blurred backdrop. Keep the rim, glass and content as
    distinct compositing layers so focus changes don't wash out foregrounds. */
 :root {
+  --ui: system-ui;
   font:
-    14px/1.4 system-ui,
+    14px/1.4 var(--ui),
     -apple-system,
     sans-serif;
   /* Electron can artificially embolden intermediate system font weights on macOS. */
@@ -11,6 +19,10 @@
   --hair: 1px;
   --page-gutter: 48px;
   --sidebar-width: clamp(194px, calc(14.42vw - 11px), 232px);
+  /* The room left for window controls at either end of the title bar. */
+  --titlebar: 52px;
+  --titlebar-start: 89px;
+  --titlebar-end: 0px;
   --ink: light-dark(#000000d9, #fffffffa);
   --muted: light-dark(#00000087, #fff9);
   --quiet: light-dark(#00000073, #ffffff73);
@@ -57,6 +69,24 @@
 :root[data-theme="light"] {
   color-scheme: light;
 }
+/* There is no native material outside macOS, so the tints need a base. */
+:root:not([data-platform="darwin"]) {
+  --material: light-dark(#dfe0e4, #262626);
+  --titlebar: 44px;
+  --titlebar-start: 7px;
+  /* The system draws the caption buttons over the top right corner. */
+  --titlebar-end: calc(
+    100vw - env(titlebar-area-x, 0px) -
+      env(titlebar-area-width, calc(100vw - 138px))
+  );
+  scrollbar-color: var(--stroke) transparent;
+}
+:root[data-platform="win32"] {
+  --ui: "Windows UI", "Segoe UI", system-ui;
+}
+:where(:root:not([data-platform="darwin"]) *) {
+  scrollbar-width: thin;
+}
 @media (min-resolution: 1.5dppx) {
   :root {
     --hair: 0.5px;
@@ -64,7 +94,7 @@
 }
 html,
 body {
-  background: transparent;
+  background: var(--material, transparent);
   color: var(--ink);
   user-select: none;
   overflow: hidden;
@@ -130,8 +160,8 @@ header {
   inset: 0 0 auto;
   display: flex;
   align-items: center;
-  height: 52px;
-  padding-right: 11px;
+  height: var(--titlebar);
+  padding-right: calc(11px + var(--titlebar-end));
   app-region: drag;
   z-index: 4;
   pointer-events: none;
@@ -209,12 +239,12 @@ button:focus-visible {
   outline-offset: -2px;
 }
 header > button:first-child {
-  margin-left: 89px;
+  margin-left: var(--titlebar-start);
   color: var(--quiet);
 }
 nav {
   gap: 4px;
-  margin-left: calc(var(--sidebar-width) - 106px);
+  margin-left: calc(var(--sidebar-width) - 17px - var(--titlebar-start));
   transition: margin-left 0.42s var(--spring);
 }
 .closed nav {
@@ -247,7 +277,7 @@ main:has(.workspace):not(:has(.task-page)) nav {
   display: none;
 }
 main:has(.workspace):not(.closed) .window-title {
-  margin-left: calc(var(--sidebar-width) - 100px);
+  margin-left: calc(var(--sidebar-width) - 11px - var(--titlebar-start));
 }
 .window-action {
   padding: 0 12px 0 9px;
@@ -350,14 +380,14 @@ aside .video-row {
   justify-content: space-between;
   gap: 6px;
   margin-top: 3px;
-  font: 450 11.5px/15px system-ui;
+  font: 450 11.5px/15px var(--ui);
   color: var(--muted);
 }
 .video-detail time,
 .project-count {
   flex: none;
   color: var(--muted);
-  font: 450 11px system-ui;
+  font: 450 11px var(--ui);
   font-variant-numeric: tabular-nums;
 }
 .project-count {
@@ -421,7 +451,7 @@ small {
 }
 kbd {
   margin-left: auto;
-  font: 12px system-ui;
+  font: 12px var(--ui);
   color: var(--muted);
 }
 aside kbd {
@@ -554,7 +584,8 @@ h1 {
 }
 /* Fade only at the edge behind native glass. AppKit filters the full-color
    content passing underneath the field. */
-:is(.search-field[data-native-search], .style-filters:has([data-native-search])) + .scroll-fade {
+:is(.search-field[data-native-search], .style-filters:has([data-native-search]))
+  + .scroll-fade {
   --scroll-fade-t-size: var(--search-overlap);
 }
 .search-field,
@@ -602,7 +633,7 @@ h1 {
   border: 0;
   border-radius: 0;
   background: transparent;
-  font: 400 14px/22px system-ui;
+  font: 400 14px/22px var(--ui);
   color: var(--ink);
 }
 .search-field input::placeholder {
@@ -1149,7 +1180,7 @@ h2 {
   float: right;
   color: var(--muted);
   opacity: 0;
-  font: 450 11px system-ui;
+  font: 450 11px var(--ui);
   padding: 3px 7px;
 }
 .reply:hover .copy-reply,

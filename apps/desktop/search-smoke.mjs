@@ -29,7 +29,12 @@ export function searchControl(app, page) {
       if (glassSupported) expect(await call(key)).toBe(true)
       else
         await input.press(
-          { tab: "Tab", palette: "Meta+k", type: "x", escape: "Escape" }[key]
+          {
+            tab: "Tab",
+            palette: "ControlOrMeta+k",
+            type: "x",
+            escape: "Escape",
+          }[key]
         )
     },
     async placeholder(text) {
