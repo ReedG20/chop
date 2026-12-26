@@ -1,3 +1,4 @@
+import { keyLabel } from "./platform"
 import { useBindings } from "./keybindings"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
@@ -9,6 +10,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { Icon } from "./Icon"
 import { threads, type Progress, type Video } from "./library"
+import { detailed } from "./menu"
 import { route, threadName } from "./threads"
 import "./threads.css"
 
@@ -67,8 +69,7 @@ export function ThreadPicker({
           .filter((t) => t.messages.some((m) => m.targets?.includes(video.id)))
           .map((t) => ({
             id: route(v.id, t.id),
-            label: threadName(t),
-            sublabel: v.title,
+            ...detailed(threadName(t), v.title),
           }))
   )
   const multiple = tabs.length > 1 || others.length > 0
@@ -124,8 +125,10 @@ export function ThreadPicker({
       await window.chop.menu([
         {
           id: "new",
-          label: "New Thread",
-          sublabel: "Same cut and media · " + bindings.thread,
+          ...detailed(
+            "New Thread",
+            "Same cut and media · " + keyLabel(bindings.thread)
+          ),
         },
         ...(saved.some((t) => t.id === threadId)
           ? threadActions(threadId)
@@ -133,18 +136,20 @@ export function ThreadPicker({
         { label: "-" },
         ...tabs.map((t, i) => ({
           id: route(video.id, t.id),
-          label: t.label,
-          sublabel: [
-            !t.saved
-              ? "Unsent draft"
-              : i === 0
-                ? "Original thread"
-                : "Thread " + (i + 1),
-            t.saved && t.draft && "Draft",
-            state(t.id),
-          ]
-            .filter(Boolean)
-            .join(" · "),
+          ...detailed(
+            t.label,
+            [
+              !t.saved
+                ? "Unsent draft"
+                : i === 0
+                  ? "Original thread"
+                  : "Thread " + (i + 1),
+              t.saved && t.draft && "Draft",
+              state(t.id),
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          ),
           checked: t.id === threadId,
         })),
         ...(others.length
@@ -248,7 +253,7 @@ export function ThreadPicker({
       <button
         className="new-thread"
         aria-label="New thread"
-        title={"New thread in this video (" + bindings.thread + ")"}
+        title={"New thread in this video (" + keyLabel(bindings.thread) + ")"}
         onClick={create}
       >
         <Icon icon={Add01Icon} size={16} strokeWidth={2} />
@@ -278,8 +283,7 @@ export function VideoLinks({
       },
       ...videos.map((v, i) => ({
         id: v.id,
-        label: v.title,
-        sublabel: select && i === 0 ? "This video" : v.project,
+        ...detailed(v.title, select && i === 0 ? "This video" : v.project),
       })),
       ...(select
         ? [
@@ -290,8 +294,7 @@ export function VideoLinks({
                     label: "Remove from Follow-ups",
                     children: videos.slice(1).map((v) => ({
                       id: "remove:" + v.id,
-                      label: v.title,
-                      sublabel: v.project,
+                      ...detailed(v.title, v.project),
                     })),
                   },
                 ]

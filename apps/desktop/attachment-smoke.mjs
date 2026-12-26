@@ -43,8 +43,17 @@ try {
   const folder = join(profile, "Brand Kit")
   mkdirSync(join(folder, "Logos"), { recursive: true })
   writeFileSync(join(folder, "Logos", "colors.txt"), "indigo")
+  const reveal =
+    "Show in " +
+    ({ darwin: "Finder", win32: "File Explorer" }[process.platform] ?? "Files")
   const zip = join(profile, "Chop-Brand-Kit.zip")
-  execFileSync("/usr/bin/zip", ["-q", "-r", zip, "Logos"], { cwd: folder })
+  if (process.platform === "win32")
+    execFileSync(
+      join(process.env.SystemRoot, "System32/tar.exe"),
+      ["-a", "-cf", zip, "Logos"],
+      { cwd: folder }
+    )
+  else execFileSync("/usr/bin/zip", ["-q", "-r", zip, "Logos"], { cwd: folder })
   const key = (name) => p.keyboard.press(name)
   const button = (name) => p.getByRole("button", { name, exact: true })
   await expect(entry).toHaveText("")
@@ -143,7 +152,9 @@ try {
   await expect(cards).toHaveCount(0)
   rmSync(zip)
   rmSync(extra, { recursive: true })
-  const library = readdirSync(profile, { recursive: true })
+  const library = readdirSync(profile, { recursive: true }).map((path) =>
+    path.replaceAll("\\", "/")
+  )
   expect(library.some((f) => f.endsWith(".folder/notes.md"))).toBe(true)
   expect(library.some((f) => f.endsWith(".folder/default_app.asar"))).toBe(true)
   expect(library.filter((f) => f.endsWith("Logos/colors.txt"))).toEqual([
@@ -155,10 +166,10 @@ try {
   await expect(
     p.getByRole("region", { name: "Attachment details" })
   ).toContainText("Match the colors")
-  await button("Show in Finder").click()
+  await button(reveal).click()
   await expect(p.getByText("moved or been deleted")).toHaveCount(0)
   renameSync(folder, folder + " moved")
-  await button("Show in Finder").click()
+  await button(reveal).click()
   await expect(p.getByText("moved or been deleted")).toBeVisible()
   if (process.env.CHOP_SHOTS)
     await p.screenshot({
@@ -177,7 +188,7 @@ try {
   // Discarding a reply or an unsent sibling must leave the video intact.
   await entry.click()
   await p.keyboard.type("Original thread draft")
-  await key("Meta+Shift+n")
+  await key("ControlOrMeta+Shift+n")
   await expect(entry).toHaveText("")
   await p.keyboard.type("Unsent sibling")
   await button("Style library").click()

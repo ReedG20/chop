@@ -77,7 +77,7 @@ export async function threadSmoke({
   }
   const clear = async () => {
     await entry.click()
-    await key("Meta+a")
+    await key("ControlOrMeta+a")
     await key("Backspace")
   }
   async function reload() {
@@ -102,7 +102,7 @@ export async function threadSmoke({
   await expect(replies).toHaveCount(2)
   await entry.click()
   await type("Keep the original draft")
-  await key("Meta+Shift+n")
+  await key("ControlOrMeta+Shift+n")
   await expect(p.locator(".thread-empty")).toBeVisible()
   await expect(entry).toBeFocused()
   await expect(entry).toHaveText("")
@@ -110,16 +110,16 @@ export async function threadSmoke({
   await expect(tabs).toHaveCount(2)
   await expect(tab).toHaveText("New thread")
   await shot("new-thread-dark")
-  await key("Meta+Backslash")
+  await key("ControlOrMeta+Backslash")
   await toggleTheme()
-  await key("Meta+Backslash")
+  await key("ControlOrMeta+Backslash")
   await shot("new-thread-light")
   await entry.click()
   await type("Fresh start check")
   await tabs.first().click()
   await expect(entry).toHaveText("Keep the original draft")
   await expect(replies).toHaveCount(2)
-  await key("Meta+[")
+  await key("ControlOrMeta+[")
   await expect(entry).toHaveText("Fresh start check")
   await reload()
   await expect(entry).toHaveText("Fresh start check")
@@ -168,7 +168,7 @@ export async function threadSmoke({
   await expect(entry.locator(".scope-token")).toHaveCount(1)
   await expect(tab).toHaveText("Timing pass")
   await entry.click()
-  await key("Meta+ArrowRight")
+  await key(process.platform === "darwin" ? "Meta+ArrowRight" : "End")
   await type("Verify context")
   await key("Enter")
   await expect(replies).toHaveCount(2)
@@ -204,7 +204,7 @@ export async function threadSmoke({
     },
     { owner: home.id, other: right.id }
   )
-  await key("Meta+Shift+e")
+  await key("ControlOrMeta+Shift+e")
   const editor = p.getByRole("region", { name: "Timeline editor" })
   await expect(editor.locator(".track-clip")).toHaveCount(1)
   await chooseNative(editor.getByTitle("Add at playhead"), assetId)
@@ -218,14 +218,14 @@ export async function threadSmoke({
   await expect(p.locator(".turn .subagents summary")).toContainText("2 running")
   await expect(p.locator(".batch-selection")).toContainText("3 videos")
   await shot("batch-live-light")
-  await key("Meta+Backslash")
+  await key("ControlOrMeta+Backslash")
   await expect(
     p.locator("aside .video-row").filter({ hasText: "Citrine" })
   ).toHaveCount(0)
   await expect(p.locator("aside .video-row.current")).toContainText(
     "Needs approval"
   )
-  await key("Meta+Backslash")
+  await key("ControlOrMeta+Backslash")
   await chooseNative(pick, home.id)
   await expect(p.locator(".job-handoff")).toBeVisible()
   await expect(p.locator(".mini .send")).toBeDisabled()
@@ -241,9 +241,9 @@ export async function threadSmoke({
   await expect(p.getByLabel("Video name")).toHaveValue(home.title)
   await reload()
   await expect(p.locator(".turn .subagents li")).toHaveCount(2)
-  await key("Meta+Backslash")
+  await key("ControlOrMeta+Backslash")
   await toggleTheme()
-  await key("Meta+Backslash")
+  await key("ControlOrMeta+Backslash")
   await shot("batch-live-dark")
   await click("Allow once")
   await expect(replies).toHaveCount(4)
@@ -339,7 +339,7 @@ export async function threadSmoke({
   )
   // More threads than fit scroll inside the header and stay in the menu.
   for (const text of ["Warmer grade", "Shorter hook", "Louder music"]) {
-    await key("Meta+Shift+n")
+    await key("ControlOrMeta+Shift+n")
     await expect(p.locator(".thread-empty")).toBeVisible()
     await follow(text)
     await expect(replies).toHaveCount(1)
@@ -371,7 +371,7 @@ export async function threadSmoke({
   await expect.poll(inside).toEqual([true, true])
   // A greeting keeps its text. The first message with a subject names it.
   const nav = (text) => p.locator("aside .video-row").filter({ hasText: text })
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await type("hey")
   await key("Enter")
   await expect(replies).toHaveCount(1)
@@ -390,7 +390,7 @@ export async function threadSmoke({
   await key("Enter")
   await expect(nav("My cut")).toHaveCount(1)
   await expect(p.getByLabel("Video name")).toBeEnabled()
-  await key("Meta+Shift+n")
+  await key("ControlOrMeta+Shift+n")
   await follow("Another launch teaser")
   await expect(tab).toHaveText("Autumn launch teaser")
   await expect(p.getByLabel("Video name")).toHaveValue("My cut")

@@ -1,3 +1,4 @@
+import { trash } from "./platform"
 import { useState, useEffect, useEffectEvent, useRef } from "react"
 import { downloadsInDrafts } from "./drafts"
 import type { DownloadItem } from "./library"
@@ -58,7 +59,7 @@ export function useDownloadStorage(root: string) {
         ).length
         report(
           moved === ids.length
-            ? "Moved to Trash. Empty Trash to reclaim space."
+            ? "Moved to " + trash + ". Empty " + trash + " to reclaim space."
             : "Some downloads are in use. Try again when work finishes."
         )
       } else report("")

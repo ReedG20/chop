@@ -4,7 +4,9 @@ app.setName("Chop")
 // Chop has no asar archive of its own. Treat one inside a folder someone
 // attaches as the plain file it is, or copying that folder fails.
 process.noAsar = true
-const mac = process.platform === "darwin"
+const { mac, windows, inside } = require("./platform.cjs")
+// Matches the installer's shortcut, so a pinned icon and the window are one.
+if (windows) app.setAppUserModelId("app.chop.desktop")
 const testing = process.argv.includes("--chop-test")
 if (testing && mac) app.setActivationPolicy("prohibited")
 
@@ -20,6 +22,15 @@ ipcMain.on("chop:appearance", (event, theme) => {
   if (["dark", "light", "system"].includes(theme))
     nativeTheme.themeSource = theme
 })
+// Windows and Linux draw their own window buttons over the workspace. The app
+// leaves them the top right corner, and their color follows its appearance.
+const titleBar = () => ({
+  color: "#00000000",
+  symbolColor: nativeTheme.shouldUseDarkColors ? "#d8d8d8" : "#3a3a3a",
+  height: 44,
+})
+const background = () =>
+  nativeTheme.shouldUseDarkColors ? "#262626" : "#dfe0e4"
 let owner,
   state,
   pendingSettings = false
@@ -32,7 +43,14 @@ app.on("second-instance", () => {
 })
 ipcMain.on("chop:restart", (event) => {
   if (event.senderFrame !== owner?.webContents.mainFrame || state) return
-  app.relaunch()
+  // An AppImage runs from a temporary mount that ends with this process. The
+  // variables can also come from another AppImage that started Chop.
+  const { APPIMAGE, APPDIR } = process.env
+  app.relaunch(
+    APPIMAGE && APPDIR && inside(APPDIR, process.execPath)
+      ? { execPath: APPIMAGE }
+      : undefined
+  )
   app.quit()
 })
 function glass(request) {
@@ -105,8 +123,21 @@ ipcMain.on("chop:search", (event, change) => {
     return
   glass("update:" + JSON.stringify(change))
 })
+const panel =
+  !mac &&
+  require("./settings-window.cjs").createSettings({
+    testing,
+    send: (key, value) => {
+      if (owner && !owner.isDestroyed())
+        owner.webContents.send("chop:preferences", key, value)
+    },
+  })
 function settings(action, test = []) {
-  if (!mac || !owner || owner.isDestroyed() || !state) return
+  if (!owner || owner.isDestroyed() || !state) return
+  if (panel)
+    return action === "test"
+      ? panel.test(test)
+      : panel.run(action, state, owner)
   const sender = owner.webContents
   return new Promise((resolve) => {
     require("./dist/controls.node").settings(
@@ -162,7 +193,8 @@ function openWindow() {
     minHeight: 620,
     titleBarStyle: "hidden",
     trafficLightPosition: { x: 18, y: 19 },
-    backgroundColor: mac ? "#00000000" : "#2b2b2b",
+    backgroundColor: mac ? "#00000000" : background(),
+    ...(!mac && { titleBarOverlay: titleBar(), autoHideMenuBar: true }),
     // The renderer dims the tints on blur. Keep the material live behind them.
     ...(mac && { vibrancy: "sidebar", visualEffectState: "active" }),
     webPreferences: {
@@ -179,6 +211,23 @@ function openWindow() {
     if (event.url !== window.webContents.getURL()) event.preventDefault()
   })
   if (!testing) window.once("ready-to-show", () => window.show())
+  else if (windows || process.env.CHOP_TEST_DISPLAY) {
+    // Only macOS draws frames for a hidden window. Without them mouse input and
+    // screenshots stall. Windows can show it fully transparent, without taking
+    // focus or clicks. Linux checks bring a display of their own.
+    if (windows) window.setOpacity(0)
+    window.setIgnoreMouseEvents(true)
+    window.setSkipTaskbar(true)
+    window.showInactive()
+  }
+  if (!mac) {
+    const recolor = () => {
+      window.setTitleBarOverlay(titleBar())
+      window.setBackgroundColor(background())
+    }
+    nativeTheme.on("updated", recolor)
+    window.once("closed", () => nativeTheme.removeListener("updated", recolor))
+  }
   owner = window
   window.webContents.on("did-start-navigation", (event) => {
     // The player loads its own frames without remounting the workspace
@@ -189,9 +238,10 @@ function openWindow() {
     void settings("close")
     state = undefined
   })
-  window.on("close", () => {
+  window.on("close", (event) => {
     glass("hide")
-    void settings("close")
+    // Someone can choose to keep working instead. A Mac window hides.
+    if (mac || !event.defaultPrevented) void settings("close")
   })
   window.once("closed", () => {
     owner = undefined
@@ -217,7 +267,39 @@ app.whenReady().then(() => {
     return
   require("./media-tools.cjs").configureMedia(app, testing)
   register(testing, () => state?.shareExports === true)
-  if (mac)
+  const help = {
+    role: "help",
+    submenu: [
+      {
+        id: "welcome",
+        label: "Welcome to Chop",
+        enabled: false,
+        click: () => owner?.webContents.send("chop:preferences", "guide"),
+      },
+    ],
+  }
+  // The hidden title bar has no menu, but these still handle the shortcuts.
+  if (!mac)
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        {
+          label: "File",
+          submenu: [
+            {
+              label: "Settings…",
+              accelerator: "Ctrl+,",
+              click: openSettings,
+            },
+            { role: "close" },
+            { role: "quit", accelerator: "Ctrl+Q" },
+          ],
+        },
+        { role: "editMenu" },
+        { role: "viewMenu" },
+        help,
+      ])
+    )
+  else
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
         {
@@ -249,17 +331,7 @@ app.whenReady().then(() => {
         { role: "editMenu" },
         { role: "viewMenu" },
         { role: "windowMenu" },
-        {
-          role: "help",
-          submenu: [
-            {
-              id: "welcome",
-              label: "Welcome to Chop",
-              enabled: false,
-              click: () => owner?.webContents.send("chop:preferences", "guide"),
-            },
-          ],
-        },
+        help,
       ])
     )
   openWindow()

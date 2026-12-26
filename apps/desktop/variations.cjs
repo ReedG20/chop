@@ -2,6 +2,7 @@ const fs = require("node:fs/promises")
 const { join } = require("node:path")
 const { randomUUID } = require("node:crypto")
 const { freeze } = require("./history.cjs")
+const { rename } = require("./platform.cjs")
 const {
   clone,
   atomic,
@@ -68,7 +69,7 @@ async function variation(library, id) {
     await atomic(join(dir, "index.html"), html)
     await atomic(join(dir, "video.json"), meta)
     await atomic(join(dir, "conversation.jsonl"), JSON.stringify(seed) + "\n")
-    await fs.rename(dir, target)
+    await rename(dir, target)
     const video = { ...meta, project, messages: [seed] }
     library.records.set(next, { dir: target, video })
     return video

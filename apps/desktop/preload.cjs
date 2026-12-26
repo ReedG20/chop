@@ -32,6 +32,7 @@ window.addEventListener(
   true
 )
 contextBridge.exposeInMainWorld("chop", {
+  platform: process.platform,
   glass:
     process.platform === "darwin"
       ? (rect) => ipcRenderer.invoke("chop:glass", rect)

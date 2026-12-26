@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react"
+import { mac } from "./platform"
 
 const actions = {
   sidebar: ["Toggle sidebar", "⌘S"],
@@ -95,11 +96,16 @@ const names: Record<string, string> = {
 }
 export function chord(e: KeyboardEvent) {
   const key = names[e.code] ?? e.code.replace(/^(Key|Digit)/, "")
+  // Outside macOS Ctrl is the primary modifier, stored as ⌘. The Windows or
+  // Super key belongs to the system, so ⌃ never matches a binding there.
+  const [control, command] = mac
+    ? [e.ctrlKey, e.metaKey]
+    : [e.metaKey, e.ctrlKey]
   return (
-    (e.ctrlKey ? "⌃" : "") +
+    (control ? "⌃" : "") +
     (e.altKey ? "⌥" : "") +
     (e.shiftKey ? "⇧" : "") +
-    (e.metaKey ? "⌘" : "") +
+    (command ? "⌘" : "") +
     key
   )
 }

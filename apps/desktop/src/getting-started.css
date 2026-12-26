@@ -57,8 +57,12 @@ main > .task-page:has(.guide) {
 }
 .guide-bar {
   display: flex;
-  padding: 2px 6px 6px 12px;
+  padding: 2px calc(6px + var(--titlebar-end)) 6px 12px;
   app-region: drag;
+}
+/* Line up with the caption buttons. */
+:root:not([data-platform="darwin"]) .guide-bar {
+  margin-top: -6px;
 }
 .guide-bar button {
   color: var(--secondary);

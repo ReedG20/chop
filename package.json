@@ -6,14 +6,16 @@
   "scripts": {
     "build": "turbo build",
     "test:unit": "node --test apps/desktop/projects.test.mjs apps/desktop/providers.test.mjs apps/desktop/release.test.mjs",
-    "test:desktop": "if [ -z \"$CHOP_APP\" ]; then bun run --cwd apps/desktop build; fi && bun run test:unit && node --test apps/desktop/community.test.mjs && node apps/desktop/startup-smoke.mjs && node apps/desktop/onboarding-smoke.mjs && node apps/desktop/attachment-smoke.mjs && node apps/desktop/audio-smoke.mjs && node apps/desktop/storage-smoke.mjs && node apps/desktop/clip-tools-smoke.mjs && node apps/desktop/preview-smoke.mjs && node apps/desktop/smoke.mjs",
+    "test:desktop": "node apps/desktop/test-desktop.mjs",
     "dev": "bun run --cwd apps/desktop dev",
     "lint": "turbo lint",
     "format": "turbo format",
     "typecheck": "turbo typecheck",
     "start": "bun run --cwd apps/desktop start",
     "release:mac": "bun run --cwd apps/desktop release:mac",
-    "package:mac": "bun run --cwd apps/desktop package:mac"
+    "package:mac": "bun run --cwd apps/desktop package:mac",
+    "package:win": "bun run --cwd apps/desktop package:win",
+    "package:linux": "bun run --cwd apps/desktop package:linux"
   },
   "devDependencies": {
     "prettier": "^3.10.3",

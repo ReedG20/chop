@@ -1,3 +1,4 @@
+import { keyLabel, mac } from "./platform"
 import { actionFor, useBindings } from "./keybindings"
 import { useEffect, useRef, type RefObject } from "react"
 import { Add01Icon } from "@hugeicons/core-free-icons"
@@ -142,12 +143,12 @@ export function AddToChat({
       ref={button}
       className="add-to-chat"
       style={{ left: quote.left, top: quote.top }}
-      title={"Add to chat (" + bindings.quote + ")"}
+      title={"Add to chat (" + keyLabel(bindings.quote) + ")"}
       aria-keyshortcuts={bindings.quote
         .replace("⌥", "Alt+")
-        .replace("⌘", "Meta+")
+        .replace("⌘", mac ? "Meta+" : "Control+")
         .replace("⇧", "Shift+")
-        .replace("⌃", "Control+")
+        .replace("⌃", mac ? "Control+" : "Meta+")
         .replace("Return", "Enter")}
       onMouseDown={(e) => e.preventDefault()}
       onClick={add}

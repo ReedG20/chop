@@ -1,5 +1,7 @@
 const fs = require("node:fs/promises")
 const { join, dirname } = require("node:path")
+const { mkdtempSync, readdirSync, rmSync } = require("node:fs")
+const { tmpdir } = require("node:os")
 const { app, dialog, BrowserWindow, shell } = require("electron")
 const { spawn } = require("node:child_process")
 const { randomUUID } = require("node:crypto")
@@ -7,6 +9,16 @@ const { hash, freeze } = require("./history.cjs")
 const { atomic, probe, directory, videoAssets } = require("./projects.cjs")
 const { countExport } = require("./export-counts.cjs")
 const { timeline } = require("./timeline.cjs")
+const {
+  windows,
+  group,
+  stopTree,
+  toolEnv,
+  rename,
+  removeFolder,
+  inside,
+  fileName,
+} = require("./platform.cjs")
 const index = (r) => join(r.dir, "index.html")
 
 async function fingerprint(record) {
@@ -38,17 +50,26 @@ async function expectsAudio(record) {
   return audible(parse(await fs.readFile(index(record), "utf8")))
 }
 function render(record, destination, notify, key) {
-  const tmp = join(dirname(destination), ".chop-" + randomUUID() + ".mp4")
+  const id = randomUUID()
+  const tmp = join(dirname(destination), ".chop-" + id + ".mp4")
   const cli = join(
     dirname(require.resolve("hyperframes/package.json")),
     "bin/hyperframes.mjs"
   )
-  const env = {
-    ...process.env,
-    PATH: process.env.PATH + ":/opt/homebrew/bin:/usr/local/bin",
+  // Stopping it on Windows skips its own cleanup, so give it a folder that we
+  // remove. Later exports reuse its frame cache, which stays where it was.
+  const work = windows && mkdtempSync(join(tmpdir(), "chop-export-"))
+  const env = toolEnv({
     ELECTRON_RUN_AS_NODE: "1",
     HYPERFRAMES_NO_TELEMETRY: "1",
-  }
+    ...(work && {
+      TEMP: work,
+      TMP: work,
+      HYPERFRAMES_EXTRACT_CACHE_DIR:
+        process.env.HYPERFRAMES_EXTRACT_CACHE_DIR ??
+        join(tmpdir(), "hyperframes-extract-cache-u"),
+    }),
+  })
   if (!env.HYPERFRAMES_BROWSER_PATH) notify({ preparing: true })
   const child = spawn(
     process.execPath,
@@ -63,8 +84,40 @@ function render(record, destination, notify, key) {
       "--quality",
       "standard",
     ],
-    { env, detached: true, stdio: ["ignore", "pipe", "pipe"] }
+    { env, ...group, stdio: ["ignore", "pipe", "pipe"] }
   )
+  function leftovers() {
+    // It also works in a folder beside the export, named after the file. A long
+    // path shortens that name.
+    const folder = dirname(destination)
+    let names = []
+    try {
+      names = readdirSync(folder)
+    } catch {
+      // A drive can be unplugged during an export.
+    }
+    const prefix = ".chop-" + id.slice(0, 8)
+    return [
+      work,
+      ...names.filter((n) => n.includes(prefix)).map((n) => join(folder, n)),
+    ]
+  }
+  // Quitting doesn't wait for the cleanup below.
+  function quit() {
+    stopTree(child)
+    for (const path of leftovers())
+      try {
+        rmSync(path, {
+          recursive: true,
+          force: true,
+          maxRetries: 10,
+          retryDelay: 100,
+        })
+      } catch {
+        // Something else has it open.
+      }
+  }
+  if (windows) app.once("will-quit", quit)
   let stopped = false,
     tail = "",
     percent = 0
@@ -124,16 +177,27 @@ function render(record, destination, notify, key) {
         throw Error("The export is missing audio. Check your sound tracks.")
       if (stopped || key !== (await fingerprint(record)))
         throw Error("The export stopped or the cut changed. Export again.")
-      await fs.rename(tmp, destination)
+      await rename(tmp, destination, () => {
+        if (stopped) throw Error("Export cancelled")
+      }).catch((error) => {
+        // Windows keeps a file locked while a player has it open.
+        throw ["EPERM", "EACCES", "EBUSY"].includes(error.code)
+          ? Error(
+              "Couldn’t replace that file. Close any app that has it open, then export again."
+            )
+          : error
+      })
     })
-    .finally(() => fs.rm(tmp, { force: true }))
+    .finally(async () => {
+      if (!windows) return fs.rm(tmp, { force: true })
+      for (const path of leftovers()) await removeFolder(path).catch(() => {})
+      app.removeListener("will-quit", quit)
+    })
   return {
     done,
     stop() {
       stopped = true
-      try {
-        process.kill(-child.pid, "SIGTERM")
-      } catch {}
+      stopTree(child)
     },
   }
 }
@@ -157,7 +221,7 @@ function edits(handle, getLibrary, jobs, testing, shareExports) {
     if (!["srt", "vtt"].includes(format)) throw Error("Invalid format")
     const { clips } = await timeline(record)
     const text = require("./timeline.cjs").subtitles(clips, track, format)
-    const name = record.video.title.replace(/[/\\:]/g, "-") + "." + format
+    const name = fileName(record.video.title) + "." + format
     const path = testing
       ? join(app.getPath("userData"), "captions." + format)
       : (
@@ -168,10 +232,7 @@ function edits(handle, getLibrary, jobs, testing, shareExports) {
           })
         ).filePath
     if (!path) return false
-    if (
-      !path.toLowerCase().endsWith("." + format) ||
-      path.startsWith(record.dir + "/")
-    )
+    if (!path.toLowerCase().endsWith("." + format) || inside(record.dir, path))
       throw Error("Choose a subtitle destination outside the video folder.")
     await atomic(path, text)
     return true
@@ -247,7 +308,7 @@ function edits(handle, getLibrary, jobs, testing, shareExports) {
             title: "Export video",
             defaultPath: join(
               app.getPath("videos"),
-              record.video.title.replace(/[/\\:]/g, "-") + ".mp4"
+              fileName(record.video.title) + ".mp4"
             ),
             filters: [{ name: "MP4 video", extensions: ["mp4"] }],
           })
@@ -255,16 +316,18 @@ function edits(handle, getLibrary, jobs, testing, shareExports) {
     if (!destination) return false
     if (
       !/\.mp4$/i.test(destination) ||
-      destination.startsWith(record.dir + "/assets/") ||
-      destination.startsWith(record.dir + "/Versions/")
+      inside(join(record.dir, "assets"), destination) ||
+      inside(join(record.dir, "Versions"), destination)
     )
       throw Error("Choose an MP4 destination outside the media folder.")
     const key = await fingerprint(record)
     const file = await receipt(id)
-    if (destinations.has(destination))
+    // Windows treats names that differ only by case as the same file.
+    const target = windows ? destination.toLowerCase() : destination
+    if (destinations.has(target))
       throw Error("That destination is already queued.")
     const job = { state: { exporting: true, percent: 0, waiting: true } }
-    destinations.add(destination)
+    destinations.add(target)
     function notify(patch) {
       const state = { ...job.state, ...patch }
       job.state = state
@@ -285,7 +348,7 @@ function edits(handle, getLibrary, jobs, testing, shareExports) {
     function release() {
       if (jobs.get(id) === job) {
         jobs.delete(id)
-        destinations.delete(destination)
+        destinations.delete(target)
       }
     }
     job.process = {

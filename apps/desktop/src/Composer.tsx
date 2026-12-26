@@ -1,3 +1,4 @@
+import { keyLabel, primary } from "./platform"
 import { useBindings } from "./keybindings"
 import {
   type RefObject,
@@ -51,6 +52,7 @@ import { WebLink } from "./WebLink"
 import { webLinks } from "./links"
 import { saveDraft, drafts, restored as savedDrafts } from "./drafts"
 import type { InputMode, Provider } from "./library"
+import { detailed } from "./menu"
 import "prosemirror-view/style/prosemirror.css"
 import "./composer.css"
 export type { Message } from "./prompt"
@@ -196,7 +198,7 @@ export function ReferencePreview({
                   value={asset.note}
                   onChange={(e) => onChange(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.metaKey && e.key === "Enter") close()
+                    if (primary(e) && e.key === "Enter") close()
                   }}
                 />
               </>
@@ -265,14 +267,12 @@ function Card({
             { label: "-" },
             {
               id: "link",
-              label: "Link to Original",
-              sublabel: "Uses the folder where it is",
+              ...detailed("Link to Original", "Uses the folder where it is"),
               checked: !a.copy,
             },
             {
               id: "copy",
-              label: "Copy into Chop",
-              sublabel: "Keeps its own snapshot",
+              ...detailed("Copy into Chop", "Keeps its own snapshot"),
               checked: !!a.copy,
             },
           ]
@@ -576,7 +576,7 @@ function LinkEntry({
           className="ref-action confirm"
           type="submit"
           aria-label="Add link"
-          title="Add link (Return)"
+          title={"Add link (" + keyLabel("Return") + ")"}
         >
           <Icon icon={ArrowUp02Icon} size={16} />
         </button>
@@ -861,17 +861,17 @@ export function Composer({
     const choice = await window.chop.menu([
       {
         id: "steer",
-        label: "Steer",
-        sublabel:
+        ...detailed(
+          "Steer",
           responding === "claude"
             ? "Claude reads it after the current step"
-            : "Guide the current response",
+            : "Guide the current response"
+        ),
         checked: mode === "steer",
       },
       {
         id: "queue",
-        label: "Queue",
-        sublabel: "Send after this response",
+        ...detailed("Queue", "Send after this response"),
         checked: mode === "queue",
       },
     ])
@@ -938,6 +938,8 @@ export function Composer({
         e.preventDefault()
     }
     window.addEventListener("drop", drop)
+    // The icon under the pointer moves, so a drop can directly follow an enter.
+    window.addEventListener("dragenter", allow)
     window.addEventListener("dragover", allow)
     if (insertRef)
       insertRef.current = (a) => {
@@ -967,6 +969,7 @@ export function Composer({
       else drafts.delete(draftId)
       document.removeEventListener("pointerdown", dismiss)
       window.removeEventListener("drop", drop)
+      window.removeEventListener("dragenter", allow)
       window.removeEventListener("dragover", allow)
       prompt.view.destroy()
       editor.current = null
@@ -1093,7 +1096,13 @@ export function Composer({
                     key={group}
                     tabIndex={-1}
                     aria-pressed={group === menu.filter}
-                    title={group + " · Switch with ⌥↑ or ⌥↓"}
+                    title={
+                      group +
+                      " · Switch with " +
+                      keyLabel("⌥↑") +
+                      " or " +
+                      keyLabel("⌥↓")
+                    }
                     onClick={() => editor.current!.filter(group)}
                   >
                     {group}
@@ -1211,7 +1220,7 @@ export function Composer({
               data-command={mediaLabel}
               data-shortcut={bindings.media}
               aria-label={mediaLabel}
-              title={mediaLabel + " (" + bindings.media + ")"}
+              title={mediaLabel + " (" + keyLabel(bindings.media) + ")"}
               onClick={openMedia}
             >
               <Icon icon={Folder01Icon} size={17} />
@@ -1261,7 +1270,9 @@ export function Composer({
                 aria-label={"Send mode · " + action}
                 aria-haspopup="menu"
                 title={
-                  "Change how you send during a response\n⌘↩ to " +
+                  "Change how you send during a response\n" +
+                  keyLabel("⌘↩") +
+                  " to " +
                   (mode === "steer" ? "queue" : "steer") +
                   " this message"
                 }
@@ -1282,7 +1293,7 @@ export function Composer({
                     ? "Download or remove linked media before sending"
                     : waiting
                       ? "Finishing download…"
-                      : action + " (Return)"
+                      : action + " (" + keyLabel("Return") + ")"
               }
               onClick={() => editor.current!.submit()}
             >
@@ -1391,7 +1402,9 @@ export function Composer({
                   <button
                     className="bin-clear"
                     aria-label={"Clear " + zone}
-                    title={"Clear " + zone + " (⌘Z to undo)"}
+                    title={
+                      "Clear " + zone + " (" + keyLabel("⌘Z") + " to undo)"
+                    }
                     onClick={() => editor.current!.clearGroup(reference)}
                   >
                     Clear
