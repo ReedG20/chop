@@ -319,16 +319,33 @@ function register(testing, shareExports) {
             defaultEffort: "",
           })),
         ],
+        opencodeModels: [
+          "opencode-fixture/flash-free",
+          "fixture/provider-model",
+        ].map((slug) => ({
+          slug,
+          levels: ["low", "medium", "high", "max"],
+        })),
         codex: { model: "fixture-model", effort: "high" },
         claude: { model: "", effort: "" },
+        opencode: { model: "", effort: "" },
       }
-    const { modelSettings, claudeModels } = require("./model-settings.cjs")
+    const {
+      modelSettings,
+      claudeModels,
+      opencodeModels,
+    } = require("./model-settings.cjs")
     const home = app.getPath("home")
-    const [settings, claude] = await Promise.all([
+    const [settings, claude, opencode] = await Promise.all([
       modelSettings(home),
       claudeModels(home),
+      opencodeModels(home),
     ])
-    return { ...settings, claudeModels: claude }
+    return {
+      ...settings,
+      claudeModels: claude,
+      opencodeModels: opencode,
+    }
   }
   // Asking the CLI can take a moment. Don't hold up saves behind it.
   handle("models", models, true)
@@ -413,33 +430,41 @@ function register(testing, shareExports) {
   ipcMain.handle("chop:authStatus", async (event, agent) => {
     if (
       event.senderFrame !== event.sender.mainFrame ||
-      !["Codex", "Claude Code"].includes(agent)
+      !["Codex", "Claude Code", "OpenCode"].includes(agent)
     )
       return "Unavailable"
     if (testing) return "Signed in"
-    const codex = agent === "Codex"
+    const commands = {
+      Codex: ["codex", ["login", "status"]],
+      "Claude Code": ["claude", ["auth", "status", "--json"]],
+      OpenCode: ["opencode", ["auth", "list", "--format", "json"]],
+    }
+    const [command, args] = commands[agent]
     try {
       const { stdout } = await require("node:util").promisify(
         require("node:child_process").execFile
-      )(
-        codex ? "codex" : "claude",
-        codex ? ["login", "status"] : ["auth", "status", "--json"],
-        {
-          cwd: app.getPath("home"),
-          timeout: 7000,
-          env: {
-            ...process.env,
-            PATH: [
-              process.env.PATH,
-              join(app.getPath("home"), ".local/bin"),
-              join(app.getPath("home"), ".bun/bin"),
-              "/opt/homebrew/bin",
-              "/usr/local/bin",
-            ].join(":"),
-          },
-        }
-      )
-      return codex || JSON.parse(stdout).loggedIn ? "Signed in" : "Sign in"
+      )(command, args, {
+        cwd: app.getPath("home"),
+        timeout: 7000,
+        env: {
+          ...process.env,
+          PATH: [
+            process.env.PATH,
+            join(app.getPath("home"), ".local/bin"),
+            join(app.getPath("home"), ".bun/bin"),
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+          ].join(":"),
+        },
+      })
+      if (agent === "Codex") return "Signed in"
+      if (agent === "Claude Code")
+        return JSON.parse(stdout).loggedIn ? "Signed in" : "Sign in"
+      const providers = JSON.parse(stdout)
+      return Array.isArray(providers) &&
+        providers.some((provider) => provider?.connections?.length)
+        ? "Signed in"
+        : "Sign in"
     } catch (e) {
       return e.code === 1 ? "Sign in" : "Check in Terminal"
     }
@@ -457,6 +482,7 @@ function register(testing, shareExports) {
     return {
       Codex: has("codex"),
       "Claude Code": has("claude"),
+      OpenCode: has("opencode"),
       Whisper: has("whisper-cli"),
       FFmpeg: has("ffmpeg"),
       FFprobe: has("ffprobe"),

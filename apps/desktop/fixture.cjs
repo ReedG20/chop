@@ -10,6 +10,18 @@ let effort = process.argv.includes("--effort")
   ? process.argv[process.argv.indexOf("--effort") + 1]
   : ""
 let resumed = process.argv.includes("--resume")
+let prompt = ""
+if (provider === "opencode") {
+  // `run --format json [--session S] [--model M#V] [--auto] <prompt>`
+  prompt = process.argv.at(-1) || ""
+  if (process.argv.includes("--session")) resumed = true
+  if (process.argv.includes("--model")) {
+    const value = process.argv[process.argv.indexOf("--model") + 1]
+    const [name, variant] = value.split("#")
+    model = name
+    effort = variant || effort
+  }
+}
 let roots = process.argv.includes("--add-dir")
   ? process.argv.slice(
       process.argv.indexOf("--add-dir") + 1,
@@ -478,7 +490,33 @@ function respond(text) {
       })
     return
   }
-  if (provider === "codex") {
+  if (provider === "opencode") {
+    send({
+      type: "step_start",
+      sessionID: threadId,
+      part: { id: "start", type: "step-start" },
+    })
+    send({
+      type: "text",
+      sessionID: threadId,
+      part: { id: "reply", type: "text", text: answer },
+    })
+    send({
+      type: "step_finish",
+      sessionID: threadId,
+      part: {
+        id: "finish",
+        type: "step-finish",
+        reason: "stop",
+        tokens: {
+          input: 800,
+          output: 40,
+          reasoning: 10,
+          cache: { read: 160, write: 0 },
+        },
+      },
+    })
+  } else if (provider === "codex") {
     send({
       method: "item/agentMessage/delta",
       params: { threadId, itemId: "m", delta: answer },
@@ -518,6 +556,7 @@ function respond(text) {
     })
   }
 }
+if (provider === "opencode") setImmediate(() => respond(prompt))
 createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params, type, message } = JSON.parse(line)
   if (id === 92 && JSON.parse(line).result.answers.style.answers[0] === "Pop")

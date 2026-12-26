@@ -387,14 +387,20 @@ export function StyleIdeas({
                       title="Choose which agent reviews"
                       onClick={async () => {
                         const choice = await window.chop.menu(
-                          (["codex", "claude"] as const).map((p) => ({
-                            id: p,
-                            label: names[p],
-                            checked: p === reviewer,
-                            enabled: tools[names[p]] !== false,
-                          }))
+                          (["codex", "claude", "opencode"] as const).map(
+                            (p) => ({
+                              id: p,
+                              label: names[p],
+                              checked: p === reviewer,
+                              enabled: tools[names[p]] !== false,
+                            })
+                          )
                         )
-                        if (choice === "codex" || choice === "claude")
+                        if (
+                          choice === "codex" ||
+                          choice === "claude" ||
+                          choice === "opencode"
+                        )
                           pick(choice)
                       }}
                     >
