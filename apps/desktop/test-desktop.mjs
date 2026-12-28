@@ -49,6 +49,9 @@ if (!process.env.CHOP_APP) {
     // Bun's global shim on Windows needs a shell.
     shell: !direct && process.platform === "win32",
   })
+  // Electron downloads itself on first use. Do that once, before the checks
+  // start side by side.
+  await import("electron")
 }
 
 // Linux only draws windows that are shown. Give each check a display of its own
