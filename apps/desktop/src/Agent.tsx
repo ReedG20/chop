@@ -11,6 +11,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import "./activity.css"
 import Markdown from "react-markdown"
+import remarkGfm from "remark-gfm"
 import { WebLink } from "./WebLink"
 import { modelName } from "./modelChoices"
 import type { MenuItem, PlanLimit, Progress, Provider } from "./library"
@@ -278,7 +279,14 @@ export function Reply({
       <Subagents workers={workers} />
       <Markdown
         skipHtml
+        // Agents write "~5s" for approximate times, not strikethrough.
+        remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
         components={{
+          table: ({ children }) => (
+            <div className="reply-table">
+              <table>{children}</table>
+            </div>
+          ),
           img: ({ alt }) => <span>{alt}</span>,
           a: ({ children, href }) =>
             id && href && /^(?:\.\/)?[^./:?#][^:?#]*$/.test(href) ? (
@@ -298,7 +306,12 @@ export function Reply({
               <WebLink href={href}>{children}</WebLink>
             ) : (
               <span>
-                {children} {href}
+                {children}
+                {/* Bare emails and footnotes already show their target. */}
+                {href &&
+                  !href.startsWith("#") &&
+                  href !== "mailto:" + children &&
+                  " " + href}
               </span>
             ),
         }}

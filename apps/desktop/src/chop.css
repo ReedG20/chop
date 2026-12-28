@@ -1052,6 +1052,31 @@ h2 {
   padding-left: 20px;
   list-style: revert;
 }
+.reply-table {
+  margin: 12px 0;
+  overflow-x: auto;
+  user-select: text;
+}
+.reply-table table {
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.reply-table :is(th, td) {
+  min-width: 72px;
+  overflow-wrap: normal;
+  padding: 6px 16px 6px 0;
+  border-bottom: 1px solid var(--edge);
+  text-align: left;
+  vertical-align: top;
+}
+.reply-table :is(th, td):last-child {
+  padding-right: 0;
+}
+.reply-table th {
+  color: var(--muted);
+  font-weight: 550;
+}
 .reply pre,
 .permission pre {
   white-space: pre-wrap;
