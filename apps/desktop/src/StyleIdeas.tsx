@@ -1,3 +1,4 @@
+import { trash } from "./platform"
 import {
   useContext,
   useEffect,
@@ -223,7 +224,8 @@ export function StyleIdeas({
             }}
           >
             <span>
-              Move <b>{title}</b> to Trash? Saved edits will keep their copies.
+              Move <b>{title}</b> to {trash}? Saved edits will keep their
+              copies.
             </span>
             <div className="row">
               <button
@@ -238,7 +240,7 @@ export function StyleIdeas({
                 disabled={removing}
                 onClick={() => remove(s)}
               >
-                Move to Trash
+                Move to {trash}
               </button>
             </div>
           </div>

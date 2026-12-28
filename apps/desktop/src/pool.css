@@ -38,7 +38,7 @@
 }
 .name-error {
   display: block;
-  font: 450 11px/15px system-ui;
+  font: 450 11px/15px var(--ui);
   letter-spacing: normal;
   color: var(--muted);
 }
@@ -131,7 +131,7 @@
 .pool-cell b,
 .pool-cell .inspect {
   position: absolute;
-  font: 550 11px system-ui;
+  font: 550 11px var(--ui);
   border-radius: 16px;
 }
 .pool-cell b {

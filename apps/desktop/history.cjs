@@ -1,6 +1,7 @@
 const fs = require("node:fs/promises")
 const { join } = require("node:path")
 const { createHash } = require("node:crypto")
+const { reserved } = require("./platform.cjs")
 const hash = (html) => createHash("sha256").update(html).digest("hex")
 const pattern = /^\d{13}-(agent|manual|assembly|restore)-[a-f0-9]{12}\.html$/
 async function versions(dir) {
@@ -47,7 +48,7 @@ async function freeze(dir, html, copy = true) {
     const raw = m[1]
     if (/^(?:\w+:|\/)/.test(raw)) continue
     const rel = decodeURIComponent(raw).replace(/^\.\//, "")
-    if (rel.split("/").some((x) => !x || x.startsWith(".") || x.includes("\\")))
+    if (rel.split("/").some((x) => !x || x.startsWith(".") || reserved.test(x)))
       throw Error("Invalid media path")
     const file = join(root, rel)
     if (!refs.has(rel)) {

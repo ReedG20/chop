@@ -1,3 +1,4 @@
+import { fileManager } from "./platform"
 import { useContext, useState, type ReactNode } from "react"
 import { Icon } from "./Icon"
 import {
@@ -132,7 +133,7 @@ export function AttachmentDetails({
                   setMissing(!found)
                 }}
               >
-                Show in Finder
+                Show in {fileManager}
               </button>
             )}
             {missing && (

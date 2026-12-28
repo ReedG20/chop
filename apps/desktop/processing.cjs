@@ -4,10 +4,7 @@ const { randomUUID } = require("node:crypto")
 const { spawn, execFile } = require("node:child_process")
 const { promisify } = require("node:util")
 const { directory, mediaName, videoAssets, probe } = require("./projects.cjs")
-const env = () => ({
-  ...process.env,
-  PATH: process.env.PATH + ":/opt/homebrew/bin:/usr/local/bin",
-})
+const { toolEnv, removeFolder } = require("./platform.cjs")
 
 async function original(record, media) {
   if (
@@ -51,7 +48,12 @@ async function peaks(record, media) {
       "u8",
       "pipe:1",
     ],
-    { env: env(), stdio: ["ignore", "pipe", "ignore"], timeout: 120000 }
+    {
+      env: toolEnv(),
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 120000,
+    }
   )
   let i = 0
   child.stdout.on("data", (chunk) => {
@@ -246,12 +248,14 @@ async function processClip(record, comp, clip, values, signal) {
   ]
   try {
     await promisify(execFile)("ffmpeg", args, {
-      env: env(),
+      env: toolEnv(),
+      windowsHide: true,
       signal,
       timeout: 1800000,
     })
   } catch {
-    await fs.rm(output, { force: true })
+    // Cancelling returns before FFmpeg has let go of the file.
+    await removeFolder(output).catch(() => {})
     throw Error(
       signal?.aborted
         ? "Cancelled"

@@ -1,3 +1,4 @@
+import { keyLabel } from "./platform"
 import { actionFor, useBindings } from "./keybindings"
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 import { CommandIcon, Search01Icon } from "@hugeicons/core-free-icons"
@@ -164,7 +165,7 @@ export function CommandMenu({
             <Icon icon={item.icon} size={18} />
             <span>{item.label}</span>
             {item.detail && <small>{item.detail}</small>}
-            {item.shortcut && <kbd>{item.shortcut}</kbd>}
+            {item.shortcut && <kbd>{keyLabel(item.shortcut)}</kbd>}
           </div>
         ))}
       </div>

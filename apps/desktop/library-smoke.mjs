@@ -23,7 +23,7 @@ export async function librarySmoke({
   // Use the same profile as the rest of the suite. Indexed media must survive
   // renderer restarts without turning unfiled footage into global imports.
   await size(940, 620)
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   await expect(heading).toBeVisible()
   await click("Global media")
   await expect(pool.locator(".pool-empty")).toContainText("any project")
@@ -40,7 +40,7 @@ export async function librarySmoke({
   await expect(heading).toContainText("Evergreen")
   await p.locator("header .window-action").click()
   await entry.fill("Shared music")
-  await key("Meta+Shift+m")
+  await key("ControlOrMeta+Shift+m")
   await expect(pool.locator(".pool-empty")).toBeVisible()
   await globalTab.press("Enter")
   await expect(cell).toBeVisible()
@@ -81,7 +81,7 @@ export async function librarySmoke({
     await expect(chip).toHaveAttribute("title", full)
     await expect(entry).toHaveText(/^Keep this note “.{8,45}” ?$/)
     await shot("quote-chip-" + theme)
-    await key("Meta+z")
+    await key("ControlOrMeta+z")
     await expect(entry).toHaveText("Keep this note")
   }
   const quoted = await reply.innerText()
@@ -98,7 +98,9 @@ export async function librarySmoke({
   await expect.poll(marked).toBe(true)
   await shot("quote-source")
   await expect.poll(marked).toBe(false)
-  await entry.press("Meta+ArrowDown")
+  await entry.press(
+    process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End"
+  )
   await p.keyboard.type("Repeat the quote")
   await key("Enter")
   await expect(p.locator(".messages .reply").last()).toContainText(
@@ -110,7 +112,7 @@ export async function librarySmoke({
   await sent.click()
   await expect.poll(marked).toBe(true)
   await entry.fill("Keep this note")
-  await key("Meta+Shift+m")
+  await key("ControlOrMeta+Shift+m")
   await expect(cell).toBeVisible()
   await chooseNative(cell, "global", { button: "right" })
   await expect(pool).toContainText("Saved to Global media")
@@ -126,7 +128,7 @@ export async function librarySmoke({
   await click("Undo removal")
   await expect(cell).toHaveCount(1)
   await key("Escape")
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   await chooseNative(
     p
       .locator("aside .project-row")
@@ -138,7 +140,7 @@ export async function librarySmoke({
   await expect(results).not.toContainText("Shared music")
   await p.reload()
   await entry.waitFor()
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   await expect(results).not.toContainText("Evergreen")
   const archive = p.locator(".archive-toggle")
   await expect(archive).toHaveAttribute("aria-expanded", "false")
@@ -164,7 +166,7 @@ export async function librarySmoke({
   await expect(p.locator("aside")).toContainText("Evergreen")
   await results.locator(".item button").first().click()
   await expect(entry).toHaveText("Keep this note")
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   await click("Global media")
   await expect(cell).toBeVisible()
   await key("Escape")

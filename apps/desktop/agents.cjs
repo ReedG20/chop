@@ -11,12 +11,25 @@ const {
 } = require("./agent-workspace.cjs")
 const { launch } = require("./providers.cjs")
 const { prepareStyles } = require("./suggestions.cjs")
+const { windows } = require("./platform.cjs")
 const {
   atomic,
   inspectComposition,
   conversationPath,
 } = require("./projects.cjs")
 const digest = (value) => createHash("sha256").update(value).digest("hex")
+
+// Permission rules are written with forward slashes, and a Windows drive as its
+// letter: C:\Footage becomes /c/Footage.
+function readRule(folder) {
+  const path = windows
+    ? folder
+        .replace(/^([a-z]):/i, (_, drive) => "/" + drive.toLowerCase())
+        .replaceAll("\\", "/")
+    : folder
+  if (/[()*?[\]{}!\\]/.test(path) || !/^\/[^/]/.test(path)) return []
+  return ["Read(/" + path + "/**)"]
+}
 
 function context(video, resuming) {
   const last = video.messages.at(-1)
@@ -364,12 +377,8 @@ function agents(handle, getLibrary, testing) {
                   // characters rules can’t express, the agent asks.
                   ...sent
                     .flatMap((m) => m.assets)
-                    .filter(
-                      (a) =>
-                        library.links.has(a.linked) &&
-                        !/[()*?[\]{}!\\]/.test(a.linked)
-                    )
-                    .map((a) => "Read(/" + a.linked + "/**)"),
+                    .filter((a) => library.links.has(a.linked))
+                    .flatMap((a) => readRule(a.linked)),
                 ]
               : [],
         }

@@ -1,0 +1,89 @@
+.floating.media-popover {
+  position-area: bottom span-right;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
+  margin-block: 6px;
+  width: 380px;
+  padding: 16px;
+  background: light-dark(#fafafaf5, #2d2d2df5);
+  font-size: 13px;
+}
+.media-popover:popover-open {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px 10px;
+}
+.media-popover h2 {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+.media-popover label {
+  font-weight: 500;
+  color: light-dark(#000000c7, #ffffffc7);
+}
+.media-popover :is(input, select) {
+  appearance: none;
+  width: 100%;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: light-dark(#00000014, #ffffff18);
+  color: var(--ink);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.media-popover select {
+  padding-right: 34px;
+}
+/* The list opens in its own window, without the popover behind it. */
+.media-popover option {
+  background: var(--panel);
+}
+.media-popover :is(input, select, button):focus-visible {
+  outline: 2px solid light-dark(#1671ed, #79b8ff);
+  outline-offset: 0;
+}
+.media-popover input[aria-invalid="true"] {
+  outline-color: light-dark(#c42722, #ff827b);
+}
+.media-popover small {
+  grid-column: 2;
+  margin-top: -8px;
+  font-size: 12px;
+  color: light-dark(#b42219, #ff8881);
+}
+.media-project {
+  position: relative;
+}
+.media-project svg {
+  position: absolute;
+  inset: 0 12px 0 auto;
+  margin-block: auto;
+  color: var(--muted);
+  pointer-events: none;
+}
+.media-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+}
+.media-actions button {
+  height: 36px;
+  min-width: 80px;
+  justify-content: center;
+  border-radius: 10px;
+  background: light-dark(#00000014, #ffffff18);
+}
+.media-actions button:hover {
+  background: var(--pressed);
+}
+.stylebook .media-actions [type="submit"] {
+  background: light-dark(#000000db, #ffffffdb);
+  color: light-dark(white, black);
+}
+.media-actions [type="submit"]:hover {
+  opacity: 0.87;
+}

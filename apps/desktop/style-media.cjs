@@ -6,6 +6,7 @@ const { promisify } = require("node:util")
 const { join, basename, extname } = require("node:path")
 const { createHash, randomUUID } = require("node:crypto")
 const { inspectComposition, mediaName } = require("./projects.cjs")
+const { toolEnv, reserved } = require("./platform.cjs")
 
 function links(...groups) {
   return [
@@ -31,7 +32,7 @@ async function localFile(root, name, max = Infinity) {
     typeof name !== "string" ||
     name
       .split("/")
-      .some((p) => !p || p === "." || p === ".." || p.includes("\\"))
+      .some((p) => !p || p === "." || p === ".." || reserved.test(p))
   )
     return
   if (!(await fs.lstat(root)).isDirectory()) return
@@ -109,10 +110,8 @@ async function referenceFrame(dir, root, media, source, second) {
       encoding: "buffer",
       maxBuffer: 5 * 1024 * 1024,
       timeout: 15000,
-      env: {
-        ...process.env,
-        PATH: process.env.PATH + ":/opt/homebrew/bin:/usr/local/bin",
-      },
+      env: toolEnv(),
+      windowsHide: true,
     }
   )
   return still(dir, stdout, "Reference frame.jpg", source.id)

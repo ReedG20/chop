@@ -70,7 +70,7 @@
 .ideas h2 {
   flex: 1;
   margin: 0;
-  font: 570 13px/18px system-ui;
+  font: 570 13px/18px var(--ui);
   letter-spacing: -0.15px;
 }
 :is(.ideas, .inline-ideas) button {

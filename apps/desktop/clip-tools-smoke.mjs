@@ -1,16 +1,22 @@
 import { setTheme } from "./theme-smoke.mjs"
 import { _electron as electron, expect } from "@playwright/test"
 import { mkdtempSync, rmSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { delimiter, join } from "node:path"
 import { tmpdir } from "node:os"
 
 delete process.env.ELECTRON_RUN_AS_NODE
 const profile = mkdtempSync(join(tmpdir(), "chop-edit-"))
+const windows = process.platform === "win32"
+// Leave only the system's own tools, so the package has to bring the rest.
+const clean = { ...process.env }
+for (const key of Object.keys(clean))
+  if (key.toUpperCase() === "PATH") delete clean[key]
+clean.PATH = windows
+  ? join(process.env.SystemRoot, "System32")
+  : "/usr/bin:/bin:/usr/sbin:/sbin"
 const app = await electron.launch({
   cwd: import.meta.dirname,
-  ...(process.env.CHOP_APP && {
-    env: { ...process.env, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
-  }),
+  ...(process.env.CHOP_APP && { env: clean }),
   executablePath: process.env.CHOP_APP || (await import("electron")).default,
   args: [
     ...(process.env.CHOP_APP ? [] : ["."]),
@@ -46,16 +52,18 @@ try {
   if (process.env.CHOP_APP) {
     const info = await app.evaluate(({ app }) => ({
       dir: app.getAppPath(),
-      path: process.env.PATH.split(":")[0],
+      path: process.env.PATH,
       ffmpeg: process.env.HYPERFRAMES_FFMPEG_PATH,
       probe: process.env.HYPERFRAMES_FFPROBE_PATH,
       speech: process.env.HYPERFRAMES_WHISPER_PATH,
       browser: process.env.HYPERFRAMES_BROWSER_PATH,
     }))
-    expect(info.path).toBe(join(info.dir, "media/bin"))
-    expect(info.ffmpeg).toBe(join(info.path, "ffmpeg"))
-    expect(info.probe).toBe(join(info.path, "ffprobe"))
-    expect(info.speech).toBe(join(info.path, "whisper-cli"))
+    const bin = join(info.dir, "media/bin")
+    const program = (name) => join(bin, windows ? name + ".exe" : name)
+    expect(info.path.split(delimiter)[0]).toBe(bin)
+    expect(info.ffmpeg).toBe(program("ffmpeg"))
+    expect(info.probe).toBe(program("ffprobe"))
+    expect(info.speech).toBe(program("whisper-cli"))
     if (process.env.CHOP_TEST_MANAGED_BROWSER)
       expect(info.browser).toBeUndefined()
     expect(await p.evaluate(() => window.chop.tools())).toMatchObject({
@@ -66,7 +74,7 @@ try {
     })
   }
   await click("Skip setup")
-  await p.keyboard.press("Meta+k")
+  await p.keyboard.press("ControlOrMeta+k")
   await p.keyboard.type("Welcome to Chop")
   await p.keyboard.press("Enter")
   await expect(button("Open sample project")).toBeVisible()

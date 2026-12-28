@@ -1,0 +1,2 @@
+# Shell scripts, sources and tests expect LF on every platform.
+* text=auto eol=lf

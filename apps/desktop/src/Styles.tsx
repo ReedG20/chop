@@ -1,3 +1,4 @@
+import { trash as bin } from "./platform"
 import { styleTitle, styleHandle } from "../style-name.mjs"
 import { StyleHeader } from "./StyleHeader"
 import { WorkspacePage } from "./WorkspacePage"
@@ -307,7 +308,7 @@ export function StyleBook({
                 { label: "-" },
                 {
                   id: "trash",
-                  label: s.id ? "Move Style to Trash…" : "Remove Style…",
+                  label: s.id ? "Move Style to " + bin + "…" : "Remove Style…",
                 },
               ])
               if (result === "use") insertStyle(s)
@@ -417,7 +418,9 @@ export function StyleBook({
                   </small>
                   {trash === s ? (
                     <>
-                      <span>{s.id ? "Move to Trash?" : "Remove style?"}</span>
+                      <span>
+                        {s.id ? "Move to " + bin + "?" : "Remove style?"}
+                      </span>
                       <button autoFocus onClick={() => confirmTrash(undefined)}>
                         Cancel
                       </button>
@@ -426,7 +429,7 @@ export function StyleBook({
                         className="danger"
                         onClick={() => change(s, null)}
                       >
-                        {s.id ? "Move to Trash" : "Remove"}
+                        {s.id ? "Move to " + bin : "Remove"}
                       </button>
                     </>
                   ) : (

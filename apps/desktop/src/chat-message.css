@@ -220,7 +220,7 @@
   gap: 4px;
   padding: 4px 7px;
   border-radius: 9px;
-  font: 400 12px system-ui;
+  font: 400 12px var(--ui);
   color: inherit;
 }
 .queued button:is(:hover, :focus-visible):enabled {

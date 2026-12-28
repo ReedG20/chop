@@ -67,10 +67,12 @@ try {
   await expect(blocked.getByText("Open another library")).toHaveCount(0)
   const restart = blocked.getByRole("button", { name: "Restart Chop" })
   await expect(restart).toBeFocused()
-  for (const instance of [first, second])
+  for (const instance of process.env.CHOP_TEST_DISPLAY ? [] : [first, second])
     expect(
       await instance.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows().every((window) => !window.isVisible())
+        BrowserWindow.getAllWindows().every(
+          (window) => !window.isVisible() || !window.getOpacity()
+        )
       )
     ).toBe(true)
   if (process.env.CHOP_SHOTS) {

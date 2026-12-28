@@ -4,10 +4,17 @@ const test = require("node:test")
 const assert = require("node:assert/strict")
 const fs = require("node:fs/promises")
 const { tmpdir } = require("node:os")
-const { join } = require("node:path")
+const { delimiter, dirname, join } = require("node:path")
 const { randomUUID } = require("node:crypto")
 const { Projects, atomic, conversationPath } = require("./projects.cjs")
 const { hash } = require("./history.cjs")
+
+// Windows only lets administrators link a file. A junction needs no rights and
+// is just as unsafe to follow.
+const link = (target, path) =>
+  process.platform === "win32"
+    ? fs.symlink(dirname(target), path, "junction")
+    : fs.symlink(target, path)
 
 test("reopening a restored assembly uses its timing and keeps it generated", async (t) => {
   const root = await fs.mkdtemp(join(tmpdir(), "chop-restore-"))
@@ -472,12 +479,24 @@ test("Claude aliases resolve to the versions the CLI reports", async (t) => {
       },
     },
   })
-  await fs.writeFile(
-    join(root, "claude"),
-    "#!/bin/sh\nread request\necho '" + reply + "'\n",
-    { mode: 0o755 }
-  )
-  assert.deepEqual(await claudeModels(root, { PATH: root + ":/bin" }), [
+  if (process.platform === "win32") {
+    // npm installs a batch file that starts the real script.
+    await fs.writeFile(
+      join(root, "claude.js"),
+      "process.stdin.once('data', () => console.log('" + reply + "'))"
+    )
+    await fs.writeFile(
+      join(root, "claude.cmd"),
+      '@ECHO off\r\n"%_prog%"  "%dp0%\\claude.js" %*\r\n'
+    )
+  } else
+    await fs.writeFile(
+      join(root, "claude"),
+      "#!/bin/sh\nread request\necho '" + reply + "'\n",
+      { mode: 0o755 }
+    )
+  const PATH = [root, "/bin"].join(delimiter)
+  assert.deepEqual(await claudeModels(root, { PATH }), [
     { slug: "opus", resolved: "claude-opus-5-6", older: false, levels: [] },
     {
       slug: "claude-opus-4-6",
@@ -625,7 +644,7 @@ test("derived footage survives replacement, variation, and reopening", async (t)
   assert.equal(reopened.records.get(copy.id).video.duration, 3)
   await fs.unlink(file)
   await assert.rejects(freeze(dir, html), /Missing media/)
-  await fs.symlink(join(dir, target), file)
+  await link(join(dir, target), file)
   await assert.rejects(freeze(dir, html), /Missing media/)
   await assert.rejects(readVersion(dir, "../index.html"), /Unknown version/)
 })
@@ -1074,7 +1093,7 @@ test("thread suggestions retain linked references and stills, and update only on
     join(root, "Styles", manual.id, "Assets", manual.cover),
     join(edit, "contact-sheet.jpg")
   )
-  await fs.symlink(original, join(edit, "unsafe.jpg"))
+  await link(original, join(edit, "unsafe.jpg"))
   const [visual, other] = await ask([
     {
       name: "  Marker captions  +   word-by-word titles ",
@@ -1436,7 +1455,7 @@ test("folder imports preserve nested inputs across pools and videos without foll
   await fs.mkdir(join(path, "Logos"), { recursive: true })
   await fs.writeFile(join(path, "Logos", "mark.svg"), "<svg/>")
   await fs.writeFile(join(path, "empty"), "")
-  await fs.symlink(root, join(path, "Outside"))
+  await fs.symlink(root, join(path, "Outside"), "junction")
   const id = randomUUID()
   const app = await new Projects(root).open()
   await app.addMedia("", [{ id, name: "Kit", mime: "" }], { [id]: { path } })
@@ -1667,7 +1686,7 @@ test("download cleanup ignores symlinks and refuses a substituted downloads fold
   const id = "a".repeat(64) + ".mov"
   const original = join(root, "original.mov")
   await fs.writeFile(original, "protected")
-  await fs.symlink(original, join(cache.folder, id))
+  await link(original, join(cache.folder, id))
   await cache.remember({
     name: "Reference",
     url: "https://example.com/demo",
@@ -1683,7 +1702,7 @@ test("download cleanup ignores symlinks and refuses a substituted downloads fold
     )
   assert.equal((await clear())[0].present, false)
   await fs.rename(cache.folder, join(root, "saved"))
-  await fs.symlink(join(root, "saved"), cache.folder)
+  await fs.symlink(join(root, "saved"), cache.folder, "junction")
   await assert.rejects(clear, /Invalid downloads folder/)
   assert.equal(await fs.readFile(original, "utf8"), "protected")
 })

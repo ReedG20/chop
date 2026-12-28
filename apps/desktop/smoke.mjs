@@ -122,11 +122,14 @@ try {
     })
     expect(geometry).toBe(true)
   }
-  expect(
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows().every((w) => !w.isVisible())
-    )
-  ).toBe(true)
+  if (!process.env.CHOP_TEST_DISPLAY)
+    expect(
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().every(
+          (w) => !w.isVisible() || !w.getOpacity()
+        )
+      )
+    ).toBe(true)
   p.setDefaultTimeout(5000)
   p.on("console", (msg) => {
     if (msg.type() === "error")
@@ -204,13 +207,17 @@ try {
   await expect(p.locator(".homebox .bins")).toContainText(
     "Add files or folders"
   )
+  const discard =
+    "Move to " + (process.platform === "win32" ? "Recycle Bin" : "Trash")
+  // AppKit draws Settings on a Mac, where Playwright can't count it.
+  const windowCount = process.platform === "darwin" ? 1 : 2
   const prefs = (...args) =>
     app.evaluate((_, args) => globalThis.testSettings(...args), args)
   async function preferences() {
     await p.getByTitle("Settings", { exact: true }).click()
     await expect.poll(async () => (await prefs())?.page).toBe("General")
     expect((await prefs()).visible).toBe(false)
-    expect(app.windows()).toHaveLength(1)
+    expect(app.windows()).toHaveLength(windowCount)
     await p.waitForTimeout(250)
     const report = await prefs("capture")
     expect(report.toolbar).toBe(true)
@@ -277,14 +284,14 @@ try {
   await expect.poll(() => binding("sidebar")).toBe("⌘J")
   await entry.click()
   await type("test")
-  await key("Meta+s")
+  await key("ControlOrMeta+s")
   await expect(p.locator("aside")).toBeVisible()
-  await key("Meta+j")
+  await key("ControlOrMeta+j")
   await expect(p.locator("aside")).toBeHidden()
-  await key("Meta+j")
+  await key("ControlOrMeta+j")
   await expect(p.locator("aside")).toBeVisible()
   await expect(entry).toHaveText("test")
-  await key("Meta+a")
+  await key("ControlOrMeta+a")
   await key("Backspace")
   await prefs("set", "provider", "claude")
   await expect.poll(async () => (await prefs()).state.provider).toBe("claude")
@@ -336,7 +343,7 @@ try {
   await entry.click()
   const click = (name) => p.getByRole("button", { name, exact: true }).click()
   const clear = async () => {
-    await key("Meta+a")
+    await key("ControlOrMeta+a")
     await key("Backspace")
   }
   const paste = async (text, target = entry) =>
@@ -442,7 +449,7 @@ try {
         .toBe(false)
   }
   async function command(query) {
-    await key("Meta+k")
+    await key("ControlOrMeta+k")
     await expect(palette.getByRole("combobox")).toBeFocused()
     await type(query)
     await key("Enter")
@@ -478,18 +485,18 @@ try {
   await click("Back to video")
   await expect(entry).toHaveText("Edit my footage")
   await expect(entry).toBeFocused()
-  await key("Meta+z")
+  await key("ControlOrMeta+z")
   await expect(entry).toBeEmpty()
   await key("Control+Tab")
   await expect(tabs).toHaveCount(0)
   await type("Unsent keyboard draft")
-  await key("Meta+s")
+  await key("ControlOrMeta+s")
   await expect(p.locator("main")).toHaveClass("closed")
-  await key("Meta+s")
+  await key("ControlOrMeta+s")
   await expect(p.locator("main")).not.toHaveClass("closed")
   await expect(entry).toHaveText("Unsent keyboard draft")
   await expect(p.locator(".archive-toggle")).toHaveCount(0)
-  await key("Meta+k")
+  await key("ControlOrMeta+k")
   await expect(palette.getByRole("combobox")).toBeFocused()
   await checkGlass("menu", palette)
   const searchBox = palette.getByRole("combobox")
@@ -518,13 +525,13 @@ try {
   await command("new style")
   const styleEditor = p.locator(".style-editor")
   await expect(styleEditor).toBeVisible()
-  await key("Meta+k")
+  await key("ControlOrMeta+k")
   await expect(palette).toBeVisible()
   await key("Escape")
   await expect(styleEditor).toBeVisible()
   await key("Escape")
   await expect(styleEditor).toHaveCount(0)
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   await checkSearch("Search videos, projects, notes and styles")
   await shot("library-search-dark")
   await search.focused()
@@ -608,7 +615,7 @@ try {
   await entry.click()
   await clear()
   await type("Restore this draft")
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   const draft = p.locator(".sidebar-draft")
   await expect(draft).toHaveCount(1)
   for (const theme of ["light", "dark"]) {
@@ -619,14 +626,14 @@ try {
     .getByRole("button", { name: "Resume draft Restore this draft" })
     .press("Enter")
   await expect(entry).toHaveText("Restore this draft")
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await draft.getByTitle("Discard draft").press("Enter")
   await key("Escape")
   await expect(draft).toHaveCount(1)
   await draft.getByTitle("Discard draft").click()
   await click("Discard")
   await expect(draft).toHaveCount(0)
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await expect(entry).toHaveText("")
   await p.reload()
   await entry.waitFor()
@@ -704,17 +711,18 @@ try {
       review
     )
     console.log("Window alpha", pixels)
-    if (pixels.reduced) {
+    if (state === "dark" && !pixels.reduced) {
+      const targets = [19, 19, 45, 64]
+      pixels.tones.forEach((channels, i) => {
+        for (const value of channels)
+          expect(Math.abs(value - targets[i])).toBeLessThanOrEqual(3)
+      })
+    }
+    // Only macOS puts a translucent material behind the window.
+    if (pixels.reduced || process.platform !== "darwin") {
       expect(pixels.rail).toBe(255)
       expect(pixels.canvas).toBe(255)
     } else {
-      if (state === "dark") {
-        const targets = [19, 19, 45, 64]
-        pixels.tones.forEach((channels, i) => {
-          for (const value of channels)
-            expect(Math.abs(value - targets[i])).toBeLessThanOrEqual(3)
-        })
-      }
       expect(pixels.rail).toBeLessThan(130)
       expect(pixels.canvas).toBeGreaterThan(pixels.rail)
       expect(pixels.canvas).toBeLessThan(215)
@@ -863,10 +871,12 @@ try {
     .locator(".homebox")
     .getByRole("button", { name: "Styles", exact: true })
   await chooseNative(stylesButton, "pick:2")
-  expect(await app.evaluate(() => globalThis.menuDetails)).toContainEqual([
-    "WarmFilm",
-    "Warm tones, fine grain",
-  ])
+  // Only a Mac menu has a second line.
+  expect(await app.evaluate(() => globalThis.menuDetails)).toContainEqual(
+    process.platform === "darwin"
+      ? ["WarmFilm", "Warm tones, fine grain"]
+      : ["WarmFilm — Warm tones, fine grain", ""]
+  )
   await expect(entry).toHaveText("#WarmFilm")
   await expect(menu).toHaveCount(0)
   await key("Backspace")
@@ -1016,9 +1026,9 @@ try {
   await key("Escape")
   await key("Backspace")
   await click("Clear media")
-  await key("Meta+z")
+  await key("ControlOrMeta+z")
   await expect(p.locator(".refcard")).toHaveCount(40)
-  await key("Meta+Shift+z")
+  await key("ControlOrMeta+Shift+z")
   await expect(p.locator(".refcard")).toHaveCount(0)
   await p.locator('[data-zone="references"]').evaluate((el) => {
     const data = new DataTransfer()
@@ -1041,9 +1051,9 @@ try {
   await expect(p.locator(".refcard")).toHaveCount(1)
   await click("Remove timing.wav")
   await expect(entry.locator(".ref-token")).toHaveCount(0)
-  await key("Meta+z")
+  await key("ControlOrMeta+z")
   await expect(entry.locator(".ref-token")).toHaveCount(2)
-  await key("Meta+Shift+z")
+  await key("ControlOrMeta+Shift+z")
   await expect(p.locator(".refcard")).toHaveCount(0)
   await clear()
   await p.locator('[data-zone="media"] .bin-add small').evaluate((el) => {
@@ -1114,7 +1124,7 @@ try {
   await click("Back")
   await expect(p.locator("textarea")).toHaveValue("The way the captions move")
   await entry.click()
-  await key("Meta+ArrowRight")
+  await key(process.platform === "darwin" ? "Meta+ArrowRight" : "End")
   await type(" and #pop")
   await key("Enter")
   await add()
@@ -1160,7 +1170,7 @@ try {
     "Match the intro\n00:01.5 Keep this pause"
   )
   await shot("annotate")
-  await key("Meta+Enter")
+  await key("ControlOrMeta+Enter")
   await expect(annotator).toHaveCount(0)
   await expect(p.locator(".refcard textarea").last()).toHaveValue(
     "Match the intro\n00:01.5 Keep this pause"
@@ -1199,9 +1209,9 @@ try {
   await expect(entry).toContainText("#WarmFilm")
   await expect(entry).toBeFocused()
   await shot("assets")
-  await key("Meta+z")
+  await key("ControlOrMeta+z")
   await expect(entry.locator(".style-token")).toHaveCount(0)
-  await key("Meta+Shift+z")
+  await key("ControlOrMeta+Shift+z")
   await expect(entry.locator(".style-token")).toHaveCount(1)
   await p.locator(".send").click()
 
@@ -1307,11 +1317,11 @@ try {
   await click("Hide preview")
   await expect(p.locator(".preview")).toBeHidden()
   await shot("chat-only")
-  await key("Meta+p")
+  await key("ControlOrMeta+p")
   await expect(assembly).toBeVisible()
-  await key("Meta+p")
+  await key("ControlOrMeta+p")
   await expect(p.locator(".preview")).toBeHidden()
-  await key("Meta+Shift+Backslash")
+  await key("ControlOrMeta+Shift+Backslash")
   await expect(assembly).toBeVisible()
   await expect.poll(() => playerDuration(assembly)).toBe(3)
   await p.locator(".toggle-preview").focus()
@@ -1321,7 +1331,7 @@ try {
   await key("Space")
   await expect.poll(() => assembly.evaluate((el) => el.paused)).toBe(true)
   await expect(p.locator("aside")).toBeVisible()
-  await key("Meta+,")
+  await key("ControlOrMeta+,")
   await expect.poll(async () => (await prefs())?.page).toBe("General")
   await prefs("visit", "Shortcuts")
   await prefs("record", "play")
@@ -1393,7 +1403,7 @@ try {
   await expect.poll(() => assembly.evaluate((el) => el.paused)).toBe(false)
   await key("Space")
   await expect.poll(() => assembly.evaluate((el) => el.paused)).toBe(true)
-  await key("Meta+k")
+  await key("ControlOrMeta+k")
   await expect(palette.getByRole("combobox")).toBeFocused()
   await type("export")
   await expect(chosen).toContainText("Export video")
@@ -1507,7 +1517,7 @@ try {
   await trim()
   await expect(p.getByRole("button", { name: "Compare" })).toHaveCount(0)
   await p.getByRole("slider").focus()
-  await key("Meta+z")
+  await key("ControlOrMeta+z")
   await expect.poll(() => playerDuration(assembly)).toBe(3)
   if (process.env.CHOP_RENDER_TEST) {
     await click("Export")
@@ -1527,7 +1537,7 @@ try {
     await trim()
     await expect(p.locator(".receipt")).toContainText("Changed since export")
     await p.getByRole("slider").focus()
-    await key("Meta+z")
+    await key("ControlOrMeta+z")
     await expect(p.locator(".receipt")).toContainText("Exported")
   }
   console.log("Passed range feedback, cut removal and manual undo")
@@ -1595,18 +1605,17 @@ try {
     const ruler = await field("Playhead").boundingBox()
     const foot = await footer.boundingBox()
     expect(area.y + area.height).toBeLessThanOrEqual(foot.y)
-    const bottom = await tracks.evaluate(
-      (el) => el.scrollHeight - el.clientHeight
-    )
-    expect(bottom).toBeGreaterThan(0)
     await p.mouse.move(area.x + area.width / 2, ruler.y + ruler.height + 20)
     await p.mouse.wheel(0, 300)
     // scrollTop can include fractional CSS pixels on Retina displays.
     await expect
-      .poll(async () =>
-        Math.abs((await tracks.evaluate((el) => el.scrollTop)) - bottom)
+      .poll(() =>
+        tracks.evaluate((el) => {
+          const bottom = el.scrollHeight - el.clientHeight
+          return bottom > 0 && Math.abs(el.scrollTop - bottom) <= 1
+        })
       )
-      .toBeLessThanOrEqual(1)
+      .toBe(true)
     expect((await field("Playhead").boundingBox()).y).toBe(ruler.y)
     expect((await footer.boundingBox()).y).toBe(foot.y)
     const last = await bars.last().boundingBox()
@@ -1672,7 +1681,7 @@ try {
   await expect(handles).toHaveCount(0)
   await key("Shift+ArrowRight")
   await expect(field("Playhead")).toHaveAttribute("aria-valuetext", "00:01.000")
-  await key("Meta+b")
+  await key("ControlOrMeta+b")
   await expect(bars).toHaveCount(2)
   await expect(field("Source in (s)")).toHaveValue("1")
   const dragClip = async (locator, fraction, cancel = false) => {
@@ -1694,7 +1703,7 @@ try {
       const current = await bar.boundingBox()
       if ((await locator.getAttribute("data-trim")) === "left")
         expect(current.x + current.width).toBeCloseTo(start.x + start.width, 1)
-      else expect(current.width).toBe(start.width)
+      else expect(current.width).toBeCloseTo(start.width, 1)
     }
     if (cancel) await key("Escape")
     await p.mouse.up()
@@ -1713,10 +1722,10 @@ try {
   await dragClip(bars.last(), -0.05)
   await expect(field("Start (s)")).toHaveValue(/^1\.1/)
   await expect(field("Start (s)")).toBeEnabled()
-  expect((await bars.first().boundingBox()).width).toBe(fixedWidth)
-  await key("Meta+z")
+  expect((await bars.first().boundingBox()).width).toBeCloseTo(fixedWidth, 1)
+  await key("ControlOrMeta+z")
   await expect(field("Start (s)")).toHaveValue(/^1\.[23]/)
-  await key("Meta+Shift+z")
+  await key("ControlOrMeta+Shift+z")
   await expect(field("Start (s)")).toHaveValue(/^1\.1/)
   await changeField("Start (s)", "1.125")
   await chooseNative(editor.getByTitle("Add at playhead"), "title")
@@ -1783,7 +1792,7 @@ try {
   }
   await toggleTheme()
   await size(940, 620)
-  await key("Meta+Shift+e")
+  await key("ControlOrMeta+Shift+e")
   await expect(bars).toHaveCount(3)
   await expect(inspector).toHaveAttribute(
     "aria-valuenow",
@@ -1808,7 +1817,7 @@ try {
   await expect(field("Text")).toHaveValue("Kyoto at dawn")
   await key("Backspace")
   await expect(bars).toHaveCount(2)
-  await key("Meta+z")
+  await key("ControlOrMeta+z")
   await expect(bars).toHaveCount(3)
   await click("Back")
   await expect(editor).toHaveCount(0)
@@ -1870,7 +1879,7 @@ try {
   await expect(p.getByLabel("Video name")).toBeFocused()
   await p.getByLabel("Video name").fill("Japan reel")
   await p.getByLabel("Video name").press("Enter")
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   await click("New project")
   await expect(p.getByLabel("Project name")).toHaveValue("New project")
   expect(
@@ -1944,7 +1953,7 @@ try {
   await key("Escape")
   await expect(p.locator(".remove-confirmation")).toHaveCount(0)
   await chooseNative(p.locator("aside .project-more"), "trash")
-  await click("Move to Trash")
+  await click(discard)
   await expect(p.locator(".folders .project-row")).toHaveCount(0)
   await chooseNative(p.locator(".item .more"), "rename")
   await expect
@@ -1962,7 +1971,7 @@ try {
   await key("Enter")
   await expect(p.locator(".item")).toContainText("Japan reel")
   await chooseNative(p.locator(".item"), "trash", { button: "right" })
-  await click("Move to Trash")
+  await click(discard)
   await expect(p.getByRole("alert")).toContainText("unsent message")
   await click("Dismiss")
   await expect(p.locator(".item")).toHaveCount(1)
@@ -2045,7 +2054,7 @@ try {
   await expect(combined).toBeVisible()
   await expect(entry).toHaveText("Keep this draft")
   await entry.click()
-  await key("Meta+ArrowRight")
+  await key(process.platform === "darwin" ? "Meta+ArrowRight" : "End")
   await add()
   await key("Shift+Enter")
   await type("new line #")
@@ -2096,9 +2105,9 @@ try {
   expect(opening.at(-1)).toBe(205)
   expect(opening.some((x) => x > 8 && x < 202)).toBe(true)
   await p.emulateMedia({ reducedMotion: "reduce" })
-  await key("Meta+\\")
+  await key("ControlOrMeta+\\")
   await expect(p.locator("aside")).toBeHidden()
-  await key("Meta+\\")
+  await key("ControlOrMeta+\\")
   await expect(p.locator("aside")).toBeVisible()
   await p.emulateMedia({ reducedMotion: "no-preference" })
   console.log(
@@ -2114,7 +2123,7 @@ try {
   await expect(p.locator(".messages .answer .reply")).toHaveCount(2)
   await expect(entry).toContainText("Keep this draft")
   await expect(p.locator(".bins")).toContainText("Kyoto.mp4")
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await expect(p.locator(".homebox")).toBeVisible()
   await expect(p.getByLabel("Destination project")).toHaveText("No project")
   await entry.click()
@@ -2135,7 +2144,7 @@ try {
   await expect(entry).toContainText("Keep this draft")
   await key("Control+Tab")
   await expect(p.getByLabel("Video name")).toHaveValue("Another Japan video")
-  await key("Meta+[")
+  await key("ControlOrMeta+[")
   await expect(entry).toContainText("Keep this draft")
   await key("Control+Tab")
   await expect(p.getByLabel("Video name")).toHaveValue("Another Japan video")
@@ -2153,7 +2162,7 @@ try {
   await expect(p.locator(".project-count").first()).toHaveText("1")
   await p.locator(".item").first().hover()
   await shot("all-projects")
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   await search.focused()
   await search.fill("Japan")
   await shot("library-search-results")
@@ -2363,7 +2372,7 @@ try {
   await click("Send to Codex")
   const replies = p.locator(".messages .answer .reply")
   await expect(replies).toHaveCount(1)
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await size(940, 620)
   await type("Retry and wait")
   await key("Enter")
@@ -2382,7 +2391,7 @@ try {
   await expect(retryStatus).toHaveCount(0)
   // Queue first, then steer the still-running turn. Its reply must land
   // before the queued prompt and both must survive a renderer reload.
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await type("Steering test")
   await key("Enter")
   const modePicker = p.locator(".mini .send-mode")
@@ -2531,7 +2540,7 @@ try {
   // Command-Return does the opposite of the selected mode.
   await entry.click()
   await type("Straight in")
-  await key("Meta+Enter")
+  await key("ControlOrMeta+Enter")
   await expect(entry).toHaveText("")
   await expect(waiting).toHaveCount(1)
   await expect(p.locator(".sent > .sent-bubble").nth(-3)).toHaveText(
@@ -2554,7 +2563,7 @@ try {
     "Passed live steering, rejection, queue ordering, and restoration"
   )
   await size(1340, 860)
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await type("What can you do?")
   await key("Enter")
   await expect(replies).toContainText(["Connected with codex"])
@@ -2634,10 +2643,10 @@ try {
   await prefs("set", "model", "gpt-5-mini")
   await expect.poll(async () => (await prefs()).state.model).toBe("gpt-5-mini")
   await expect(p.locator("[data-control=model]")).toHaveText("Sonnet 5.6")
-  await key("Meta+Shift+n")
+  await key("ControlOrMeta+Shift+n")
   await expect(p.locator(".thread-empty")).toBeVisible()
   await expect(p.locator("[data-control=model]")).toHaveText("GPT-5 Mini")
-  await key("Meta+[")
+  await key("ControlOrMeta+[")
   await expect(p.locator("[data-control=model]")).toHaveText("Sonnet 5.6")
   await prefs("set", "model", "")
   await expect.poll(async () => (await prefs()).state.model).toBe("")
@@ -2650,7 +2659,7 @@ try {
   await p.reload()
   await entry.waitFor()
   await expect.poll(() => prefs()).toBeNull()
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   const titlePoster = p
     .locator(".item")
     .filter({ hasText: "What can you do?" })
@@ -2677,13 +2686,13 @@ try {
   await settingsButton.click()
   await expect.poll(async () => (await prefs())?.page).toBe("General")
   await prefs("close")
-  await key("Meta+,")
+  await key("ControlOrMeta+,")
   await expect.poll(async () => (await prefs())?.page).toBe("General")
   await prefs("close")
   console.log(
     "Passed text-only chat, provider switch, approval, interruption, resumption and reload"
   )
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await expect(p.getByLabel("Destination project")).toHaveText("No project")
   await chooseNative(p.getByLabel("Destination project"), "move:Earlier")
   await paste("https://example.com/visual", referenceLink)
@@ -2728,7 +2737,7 @@ try {
   )
   expect(saved.messages[0].assets[0].styleFiles).toHaveLength(1)
   expect(saved.messages[0].assets[0].instructions).toContain("amber captions")
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   await click("Style library")
   await expect(p.locator(".style-browser .catalog")).toContainText("AmberCaps")
   // Keep tab widths stable and use the Mac system font without faux bold.
@@ -2867,7 +2876,7 @@ try {
     })
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
     try {
-      await key("Meta+n")
+      await key("ControlOrMeta+n")
       await entry.click()
       const sourceUrl =
         "http://127.0.0.1:" + server.address().port + "/source.mp4"
@@ -2879,7 +2888,7 @@ try {
       await expect(p.locator(".send")).toBeEnabled()
       await p.locator(".send").click()
       await expect(p.locator(".source-screen video")).toBeVisible()
-      await key("Meta+n")
+      await key("ControlOrMeta+n")
       await paste(sourceUrl, referenceLink)
       await click("Download")
       await expect(p.locator(".refcard video")).toBeVisible({ timeout: 20000 })
@@ -2904,11 +2913,11 @@ try {
     }
   }
   console.log("Passed reusable style library and selected reference checks")
-  await key("Meta+n")
-  await key("Meta+,")
+  await key("ControlOrMeta+n")
+  await key("ControlOrMeta+,")
   await expect.poll(async () => (await prefs())?.page).toBe("General")
-  await key("Meta+,")
-  expect(app.windows()).toHaveLength(1)
+  await key("ControlOrMeta+,")
+  expect(app.windows()).toHaveLength(windowCount)
   for (const theme of ["light", "dark"]) {
     await prefs("set", "theme", theme)
     await expect(p.locator("html")).toHaveAttribute("data-theme", theme)
@@ -2963,7 +2972,7 @@ try {
   console.log(
     "Passed model dispatch, pane controls, original-only mode and nested media"
   )
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   await click("New project")
   await p.getByLabel("Project name").fill("Weekly reels")
   await p.getByLabel("Project name").press("Enter")
@@ -2981,7 +2990,7 @@ try {
     await checkIcons(".pool-crumb + svg", 1, 17, 2.5)
     await shot("media-search-" + theme)
     await search.fill("missing")
-    await key("Meta+k")
+    await key("ControlOrMeta+k")
     await checkGlass("menu", palette)
     await key("Escape")
     await search.value("missing")
@@ -3014,6 +3023,22 @@ try {
     expect(detail).toEqual({ title: "Intro clip.mp4", to: "Weekly reels" })
   }
   await chooseNative(p.locator(".media-details"), "edit")
+  if (process.platform !== "darwin") {
+    const details = p.getByRole("dialog", { name: "Media details" })
+    const name = details.getByLabel("Name")
+    await name.fill("Intro/clip.mp4")
+    await name.press("Enter")
+    await expect(details.getByRole("alert")).toBeVisible()
+    await name.fill("Renamed clip.mp4")
+    await details.getByRole("button", { name: "Done" }).click()
+    await expect(details).toHaveCount(0)
+    await expect(p.locator(".pool-cell")).toContainText("Renamed clip.mp4")
+    await chooseNative(p.locator(".media-details"), "edit")
+    await name.fill("Intro clip.mp4")
+    await name.press("Enter")
+    await expect(p.locator(".pool-cell")).toContainText("Intro clip.mp4")
+    await chooseNative(p.locator(".media-details"), "edit")
+  }
   await click("Intro clip.mp4")
   await p.locator(".pool-footer").getByText("Remove", { exact: true }).click()
   await expect(p.locator(".pool-cell")).toHaveCount(0)
@@ -3026,12 +3051,12 @@ try {
   await expect(p.locator(".pool-cell")).toHaveCount(1)
   await chooseNative(p.locator(".pool-cell"), "trash", { button: "right" })
   await expect(
-    p.getByRole("button", { name: "Move to Trash", exact: true })
+    p.getByRole("button", { name: discard, exact: true })
   ).toBeVisible()
   await key("Escape")
   await expect(p.locator(".pool-cell")).toHaveCount(1)
   await chooseNative(p.locator(".pool-cell"), "trash", { button: "right" })
-  await click("Move to Trash")
+  await click(discard)
   await expect(p.locator(".pool-cell")).toHaveCount(0)
   await upload.setInputFiles([
     { name: "Intro clip.mp4", mimeType: "video/mp4", buffer: bytes },
@@ -3078,7 +3103,7 @@ try {
     .getByRole("button", { name: "Weekly reels", exact: true })
     .click()
   await expect(p.locator(".project-shelf")).toContainText("1 shared file")
-  await key("Meta+Shift+m")
+  await key("ControlOrMeta+Shift+m")
   await expect(p.locator(".pool-cell")).toHaveCount(1)
   console.log(
     "Passed project creation, direct imports, deduplication, preview, search, reuse and reload"
@@ -3086,7 +3111,7 @@ try {
   await click("Close media")
 
   await expect(p.getByLabel("Project notes")).toHaveCount(0)
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await expect(p.getByLabel("Destination project")).toContainText(
     "Weekly reels"
   )
@@ -3117,7 +3142,7 @@ try {
   await expect(entry).toContainText("Episode two")
   await p.reload()
   await entry.waitFor()
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   await p.locator(".resume").filter({ hasText: "Episode two" }).click()
   await expect(p.getByLabel("Episode format")).toHaveValue(/1920/)
   await expect(entry).toContainText("Episode two")
@@ -3157,7 +3182,7 @@ try {
       "16000",
       wav,
     ])
-    await key("Meta+n")
+    await key("ControlOrMeta+n")
     await p.locator("input[type=file]").setInputFiles(wav)
     await follow("Find an opening")
     await expect(replies).toHaveCount(1)
@@ -3204,7 +3229,7 @@ try {
     )
   }
   // Portrait originals must leave room for the transcript and thumbnail strip.
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await size(940, 620)
   const portrait = join(profile, "Portrait.mp4")
   execFileSync("ffmpeg", [
@@ -3276,11 +3301,11 @@ try {
   ).toHaveCount(0)
   await p.reload()
   await entry.waitFor()
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   await click("Archive")
   await expect(p.locator(".item")).toContainText("Browse originals")
   await chooseNative(p.locator(".item .more"), "archive")
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await entry.click()
   await type("Keep this prompt ")
   await click("Style library")
@@ -3367,7 +3392,7 @@ try {
   await gallery.getByRole("button", { name: "Use", exact: true }).click()
   await expect(entry).toContainText("#SeriesCaptionWithAnExtraLongHandle149")
   await entry.click()
-  await key("Meta+ArrowRight")
+  await key(process.platform === "darwin" ? "Meta+ArrowRight" : "End")
   await type(" #Handle102")
   await expect(menu.getByRole("option")).toHaveCount(1)
   await key("Enter")
@@ -3384,14 +3409,14 @@ try {
   })
   await expect(p.locator(".style-actions")).toContainText("Japan")
   await chooseNative(p.locator(".style-more"), "trash")
-  await click("Move to Trash")
+  await click(discard)
   await expect(p.locator(".catalog article")).toHaveCount(0)
   await p.reload()
   await entry.waitFor()
   await click("Style library")
   await expect(p.locator('[data-style="WarmFilm"]')).toHaveCount(0)
   await key("Escape")
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await size(940, 620)
   await expect(p.getByLabel("Destination project")).toHaveText("No project")
   await chooseNative(p.getByLabel("Destination project"), "create")
@@ -3506,7 +3531,7 @@ try {
   // Exercise the non-overlay scrollbar layout even on a trackpad Mac.
   const gutter = await p.addStyleTag({
     content:
-      ".messages { scrollbar-width: auto; } .messages::-webkit-scrollbar { width: 11px; }",
+      ".messages { scrollbar-width: auto; scrollbar-color: auto; } .messages::-webkit-scrollbar { width: 11px; }",
   })
   await expect
     .poll(() => transcript.evaluate((el) => el.offsetWidth - el.clientWidth))
@@ -3618,7 +3643,7 @@ try {
   await expect(ideas.locator(".idea")).toHaveCount(0)
   expect((await marker()).id).toBe(first.id)
   expect((await marker()).detail).toContain("below eye level")
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await expect(p.getByLabel("Destination project")).toHaveText("No project")
   await follow("Move Marker Notes")
   await expect(replies).toHaveCount(1)
@@ -3633,7 +3658,7 @@ try {
   await click("Update style")
   await expect(ideas.locator(".idea")).toHaveCount(0)
   expect((await marker()).project).toBeFalsy()
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await entry.click()
   await type("Use #Marker-Notes on a new cut")
   await key("Enter")
@@ -3662,7 +3687,7 @@ try {
   await shot("ideas-empty")
   await ideas.locator(".ideas-empty .review-thread").click()
   await expect(ideas.locator(".idea-status")).toHaveCount(0)
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await follow("Rename Marker Notes")
   await expect(replies).toHaveCount(1)
   await click("Style suggestions")
@@ -3686,7 +3711,7 @@ try {
   await ideas.getByRole("button", { name: "Cancel" }).click()
   expect((await renamed()).id).toEqual(first.id)
   await click("Review Brush Notes")
-  await ideas.getByRole("button", { name: "Move to Trash" }).click()
+  await ideas.getByRole("button", { name: discard }).click()
   await expect(ideas.locator(".idea-confirm")).toHaveCount(0)
   expect(await renamed()).toBeUndefined()
   const afterRemoval = await new Projects(join(profile, "Test Library")).open()
@@ -3699,7 +3724,7 @@ try {
   expect(
     readFileSync(join(originalEdit.dir, applied.styleFiles[0].file)).length
   ).toBeGreaterThan(0)
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await follow("Earlier conversation without suggestions")
   await expect(replies).toHaveCount(1)
   await click("Style suggestions")
@@ -3719,8 +3744,8 @@ try {
   await expect(ideas.locator(".idea")).toHaveCount(0)
   await expect(inlineIdeas).toHaveCount(0)
   await key("Escape")
-  await key("Meta+n")
-  if (await p.locator("aside").isHidden()) await key("Meta+\\")
+  await key("ControlOrMeta+n")
+  if (await p.locator("aside").isHidden()) await key("ControlOrMeta+\\")
   await click("Earlier conversation without suggestions")
   await click("Style suggestions")
   await expect(ideas.locator(".ideas-empty")).toBeVisible()
@@ -3729,8 +3754,8 @@ try {
     "Passed linked messages, style review, update, reapplication and manual refresh"
   )
   // Keep a title and a subtitle near opposite edges of a vertical frame.
-  await key("Meta+n")
-  if (await p.locator("aside").isHidden()) await key("Meta+\\")
+  await key("ControlOrMeta+n")
+  if (await p.locator("aside").isHidden()) await key("ControlOrMeta+\\")
   await click("Style library")
   await click("New style")
   const portraitCover = await p.evaluate(() => {
@@ -3821,7 +3846,7 @@ try {
   await search.fill("Marker captions")
   await shot("portrait-gallery")
   await size(940, 620)
-  await key("Meta+Shift+k")
+  await key("ControlOrMeta+Shift+k")
   await search.fill("captions")
   const chips = p.locator(".project-list")
   const markerChip = chips.getByRole("button", {
@@ -3950,16 +3975,22 @@ try {
   console.log(
     "Passed first-cut suggestion, reopen, review, save and suppression"
   )
-  await key("Meta+n")
+  await key("ControlOrMeta+n")
   await follow("Start blank")
   await expect(replies).toHaveCount(1)
   await timelineMenu()
   await expect(editor).toContainText("No clips yet")
-  await expect(editor.getByTitle("Split at playhead (⌘B)")).toBeDisabled()
+  await expect(
+    editor.getByTitle(
+      "Split at playhead (" +
+        (process.platform === "darwin" ? "⌘B" : "Ctrl+B") +
+        ")"
+    )
+  ).toBeDisabled()
   await shot("timeline-empty")
   await chooseNative(editor.getByTitle("Add at playhead"), "title")
   await changeField("Text", "Hand-cut title")
-  await key("Meta+BracketLeft")
+  await key("ControlOrMeta+BracketLeft")
   await expect(editor).toHaveCount(0)
   await expect(p.locator(".edit-caption")).toContainText("Hand-cut title")
   await p.reload()

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useState, useRef } from "react"
+import { mac, trash as bin } from "./platform"
+import { useLayoutEffect, useState, useRef, type ComponentProps } from "react"
 import { isMedia, type Asset, type LocalInput } from "./prompt"
 import { Media } from "./Composer"
 import { Icon } from "./Icon"
@@ -13,6 +14,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import "./pool.css"
 
+import { MediaDetails } from "./MediaDetails"
 import { WorkspacePage } from "./WorkspacePage"
 import type { MediaChange } from "./library"
 
@@ -159,8 +161,10 @@ export function ProjectMedia({
     } catch (e) {
       warn(
         e instanceof Error && e.message === "draft"
-          ? "Remove this file from unsent drafts before moving this copy to Trash."
-          : "Couldn’t move this copy to Trash. Check the library folder."
+          ? "Remove this file from unsent drafts before moving this copy to " +
+              bin +
+              "."
+          : "Couldn’t move this copy to " + bin + ". Check the library folder."
       )
     } finally {
       confirmTrash(undefined)
@@ -194,12 +198,22 @@ export function ProjectMedia({
     const id = await window.chop.menu(targets.map((p) => ({ id: p, label: p })))
     if (id) await apply(chosen, { to: id })
   }
-  async function details(a: Asset) {
+  const [editing, edit] = useState<ComponentProps<typeof MediaDetails>>()
+  async function details(a: Asset, anchor: HTMLElement | null) {
     try {
-      const result = await window.chop.mediaDetails(a.name, pool, [
-        "",
-        ...projects,
-      ])
+      // macOS shows a native popover.
+      const result = await (mac
+        ? window.chop.mediaDetails(a.name, pool, ["", ...projects])
+        : new Promise<MediaChange | null>((done) =>
+            edit({
+              name: a.name,
+              project: pool,
+              projects: ["", ...projects],
+              anchor,
+              done,
+            })
+          ))
+      edit(undefined)
       if (result?.title === a.name && result.to === pool) return
       await apply([a], result)
     } catch {
@@ -399,8 +413,8 @@ export function ProjectMedia({
                       },
                       {
                         label: pool
-                          ? "Move Project Copy to Trash…"
-                          : "Move Global Copy to Trash…",
+                          ? "Move Project Copy to " + bin + "…"
+                          : "Move Global Copy to " + bin + "…",
                         id: "trash",
                       },
                     ])
@@ -409,7 +423,13 @@ export function ProjectMedia({
                     if (id === "preview") preview(a)
                     if (id === "edit") {
                       anchor?.focus()
-                      await details(a)
+                      await details(a, anchor)
+                      // Saving disables the button the popover came from.
+                      if (!mac)
+                        requestAnimationFrame(() => {
+                          if (document.activeElement === document.body)
+                            anchor?.focus()
+                        })
                     }
                     if (id === "remove") await apply([a], { to: null })
                     if (id?.startsWith("move:"))
@@ -494,7 +514,7 @@ export function ProjectMedia({
                   <>
                     <small>
                       Move the {collection} copy of{" "}
-                      <strong>{discard.name}</strong> to Trash? Original files
+                      <strong>{discard.name}</strong> to {bin}? Original files
                       and saved videos stay intact.
                     </small>
                     <button
@@ -508,7 +528,7 @@ export function ProjectMedia({
                       className="trash-copy"
                       onClick={() => trashCopy(discard)}
                     >
-                      Move to Trash
+                      Move to {bin}
                     </button>
                   </>
                 ) : (
@@ -580,6 +600,7 @@ export function ProjectMedia({
             </>
           )}
           {error && <p role="status">{error}</p>}
+          {editing && <MediaDetails {...editing} />}
         </div>
       </div>
     </WorkspacePage>

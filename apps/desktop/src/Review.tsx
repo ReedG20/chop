@@ -1,3 +1,4 @@
+import { fileManager, keyLabel, mac, letterCode, primary } from "./platform"
 import { actionFor, useBindings } from "./keybindings"
 import {
   useLayoutEffect,
@@ -469,7 +470,12 @@ export function Review({
           !(e.target as HTMLElement).closest(".review-panel"))
       )
         return
-      if (e.metaKey && !e.ctrlKey && !e.altKey && e.code === "KeyZ") {
+      if (
+        primary(e) &&
+        e.metaKey !== e.ctrlKey &&
+        !e.altKey &&
+        letterCode(e) === "KeyZ"
+      ) {
         if (!e.shiftKey && !e.repeat) undoEdit(e)
         return
       }
@@ -660,7 +666,7 @@ export function Review({
         )}
         <button
           className="open-timeline"
-          title={"Open Timeline Editor (" + bindings.timeline + ")"}
+          title={"Open Timeline Editor (" + keyLabel(bindings.timeline) + ")"}
           aria-label="Edit timeline"
           disabled={locked}
           onClick={async () => {
@@ -810,7 +816,7 @@ export function Review({
             title={
               hasRange
                 ? "Play selection"
-                : "Play or pause (" + bindings.play + ")"
+                : "Play or pause (" + keyLabel(bindings.play) + ")"
             }
             onClick={toggle}
           >
@@ -842,7 +848,7 @@ export function Review({
                 aria-label="Fit preview"
                 data-command="Fit preview"
                 data-shortcut={bindings.zoomFit}
-                title={"Fit preview (" + bindings.zoomFit + ")"}
+                title={"Fit preview (" + keyLabel(bindings.zoomFit) + ")"}
                 onClick={() => zoomTo(1)}
               >
                 <Icon icon={FitToScreenIcon} size={16} strokeWidth={1.8} />
@@ -854,10 +860,12 @@ export function Review({
               aria-haspopup="menu"
               data-command="Zoom preview"
               title={
-                "Zoom preview (pinch, or " +
-                bindings.zoomIn +
+                "Zoom preview (" +
+                (mac ? "pinch" : "Ctrl+scroll") +
+                ", or " +
+                keyLabel(bindings.zoomIn) +
                 " and " +
-                bindings.zoomOut +
+                keyLabel(bindings.zoomOut) +
                 ")"
               }
               onClick={async (e) => {
@@ -948,7 +956,7 @@ export function Review({
             className="comment"
             data-command="Comment on cut"
             data-shortcut={bindings.comment}
-            title={"Add timing to prompt (" + bindings.comment + ")"}
+            title={"Add timing to prompt (" + keyLabel(bindings.comment) + ")"}
             onClick={() => {
               seek(start)
               mark([])
@@ -1041,7 +1049,7 @@ export function Review({
               Play file
             </button>
             <button onClick={() => window.chop.lastExport(id, "reveal")}>
-              Show in Finder
+              Show in {fileManager}
             </button>
           </div>
         )}

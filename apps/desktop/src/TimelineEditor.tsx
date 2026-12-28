@@ -1,3 +1,4 @@
+import { keyLabel, letterCode, mac, primary } from "./platform"
 import { actionFor, useBindings } from "./keybindings"
 import {
   useEffect,
@@ -495,6 +496,7 @@ export function TimelineEditor({
       (e.target as Element).closest("input,textarea,[contenteditable]")
     )
       return
+    const code = letterCode(e)
     const direction =
       e.code === "ArrowLeft" ? -1 : e.code === "ArrowRight" ? 1 : 0
     if (e.key === "Escape") {
@@ -503,11 +505,15 @@ export function TimelineEditor({
       else if (transforming) transform(undefined)
       else close()
     } else if (drag.current) return
-    else if (e.metaKey && e.code === "KeyA")
+    else if (primary(e) && code === "KeyA")
       multi(clips?.filter((c) => c !== selected).map((c) => c.id) ?? [])
-    else if (e.metaKey && e.code === "KeyZ") {
-      if (e.shiftKey ? data?.canRedo : data?.canUndo)
-        void save({ action: e.shiftKey ? "redo" : "undo" })
+    else if (
+      primary(e) &&
+      (code === "KeyZ" || (!mac && code === "KeyY" && !e.shiftKey && !e.altKey))
+    ) {
+      const redo = e.shiftKey || code === "KeyY"
+      if (redo ? data?.canRedo : data?.canUndo)
+        void save({ action: redo ? "redo" : "undo" })
     } else if (actionFor(e, bindings) === "split") split()
     else if (e.metaKey || e.ctrlKey) return
     else if (direction) {
@@ -634,7 +640,7 @@ export function TimelineEditor({
           <h2>Timeline</h2>
           <span>{video.title}</span>
           <button
-            title="Undo (⌘Z)"
+            title={"Undo (" + keyLabel("⌘Z") + ")"}
             aria-label="Undo edit"
             disabled={locked || !data?.canUndo}
             onClick={() => void save({ action: "undo" })}
@@ -642,7 +648,7 @@ export function TimelineEditor({
             <Icon icon={UndoIcon} size={17} />
           </button>
           <button
-            title="Redo (⇧⌘Z)"
+            title={"Redo (" + keyLabel(mac ? "⇧⌘Z" : "⌘Y") + ")"}
             aria-label="Redo edit"
             disabled={locked || !data?.canRedo}
             onClick={() => void save({ action: "redo" })}
@@ -734,8 +740,9 @@ export function TimelineEditor({
                 Ripple delete
               </button>
               <small>
-                ⌥← and ⌥→ nudge the group. Ripple closes gaps on the selected
-                track. Press Escape to clear the selection.
+                {keyLabel("⌥←")} and {keyLabel("⌥→")} nudge the group. Ripple
+                closes gaps on the selected track. Press Escape to clear the
+                selection.
               </small>
             </div>
           ) : focus ? (
@@ -779,7 +786,7 @@ export function TimelineEditor({
           <button
             disabled={locked || !canSplit}
             onClick={split}
-            title={"Split at playhead (" + bindings.split + ")"}
+            title={"Split at playhead (" + keyLabel(bindings.split) + ")"}
           >
             <Icon icon={ScissorIcon} size={16} />
             Split
@@ -814,7 +821,7 @@ export function TimelineEditor({
           </button>
           <button
             disabled={locked || !selected}
-            title="Delete clip (⌫)"
+            title={"Delete clip (" + (mac ? "⌫" : "Del") + ")"}
             aria-label="Delete clip"
             onClick={(e) => remove(e.shiftKey)}
           >
@@ -830,7 +837,7 @@ export function TimelineEditor({
             </button>
             <button
               disabled={!duration}
-              title={"Play or pause (" + bindings.play + ")"}
+              title={"Play or pause (" + keyLabel(bindings.play) + ")"}
               aria-label={playing ? "Pause" : "Play"}
               onClick={toggle}
             >
@@ -856,7 +863,11 @@ export function TimelineEditor({
           </div>
           <button
             aria-label="Snap"
-            title="Snap to playhead and edges (hold ⌥ to ignore)"
+            title={
+              "Snap to playhead and edges (hold " +
+              keyLabel("⌥") +
+              " to ignore)"
+            }
             aria-pressed={snap}
             onClick={() => setSnap(!snap)}
           >
@@ -951,7 +962,7 @@ export function TimelineEditor({
                       }}
                       onPointerDown={(e) => {
                         if (e.button !== 0 || locked) return
-                        if (e.metaKey || e.shiftKey) {
+                        if (primary(e) || e.shiftKey) {
                           extend(c)
                           return
                         }
@@ -973,7 +984,7 @@ export function TimelineEditor({
                       onLostPointerCapture={cancelDrag}
                       onClick={(e) => {
                         if (e.detail === 0) {
-                          if (e.shiftKey || e.metaKey) extend(c)
+                          if (e.shiftKey || primary(e)) extend(c)
                           else choose(c, c.start)
                         }
                       }}
@@ -1042,8 +1053,8 @@ export function TimelineEditor({
             </div>
           ) : transforming ? (
             <span>
-              Drag the selection to move · Drag a corner to scale · ⌥ ignores
-              snapping · Esc to finish
+              Drag the selection to move · Drag a corner to scale ·{" "}
+              {keyLabel("⌥")} ignores snapping · Esc to finish
             </span>
           ) : draft ? (
             <span>
@@ -1051,8 +1062,8 @@ export function TimelineEditor({
             </span>
           ) : (
             <span>
-              ⇧ Click to select more · Drag to move · Trim at either edge · ⌥←
-              ⌥→ to nudge
+              {mac ? "⇧ Click" : "Shift+click"} to select more · Drag to move ·
+              Trim at either edge · {keyLabel("⌥←")} {keyLabel("⌥→")} to nudge
             </span>
           )}
           <span>

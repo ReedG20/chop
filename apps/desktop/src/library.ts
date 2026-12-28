@@ -143,6 +143,7 @@ type Library = {
 declare global {
   interface Window {
     chop: {
+      platform: string
       restart(): void
       glass?(
         rect: {

@@ -5,6 +5,7 @@ const fs = require("node:fs/promises")
 const { join, basename } = require("node:path")
 const { randomUUID } = require("node:crypto")
 const { directory, atomic } = require("./projects.cjs")
+const { removeFolder } = require("./platform.cjs")
 
 async function remove(record, lease) {
   if (!/^\.chop-analysis-[a-z0-9]{6}$/i.test(lease.folder)) return
@@ -16,7 +17,7 @@ async function remove(record, lease) {
     stat.dev === lease.dev &&
     stat.birthtimeMs === lease.birthtimeMs
   )
-    await fs.rm(work, { force: true, recursive: true })
+    await removeFolder(work)
 }
 
 async function analysisWork(library, record) {

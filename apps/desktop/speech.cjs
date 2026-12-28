@@ -1,10 +1,15 @@
 const { join, dirname } = require("node:path")
 const fs = require("node:fs/promises")
-const { spawn } = require("node:child_process")
 const { createInterface } = require("node:readline")
 const { once } = require("node:events")
 const { tmpdir } = require("node:os")
 const { mediaName, directory, atomic, videoAssets } = require("./projects.cjs")
+const {
+  windows,
+  spawnCancellable,
+  toolEnv,
+  removeFolder,
+} = require("./platform.cjs")
 async function transcript(record, media, signal, progress) {
   if (
     !mediaName.test(media) ||
@@ -23,7 +28,7 @@ async function transcript(record, media, signal, progress) {
       dirname(require.resolve("hyperframes/package.json")),
       "bin/hyperframes.mjs"
     )
-    const child = spawn(
+    const child = spawnCancellable(
       process.execPath,
       [
         cli,
@@ -42,12 +47,12 @@ async function transcript(record, media, signal, progress) {
         signal,
         timeout: 1800000,
         stdio: ["ignore", "ignore", "pipe"],
-        env: {
-          ...process.env,
+        env: toolEnv({
           ELECTRON_RUN_AS_NODE: "1",
           HYPERFRAMES_NO_TELEMETRY: "1",
-          PATH: process.env.PATH + ":/opt/homebrew/bin:/usr/local/bin",
-        },
+          // Stopping it on Windows skips its own cleanup.
+          ...(windows && { TEMP: dir, TMP: dir }),
+        }),
       }
     )
     // Forward only the model download progress, never transcript content.
@@ -77,7 +82,7 @@ async function transcript(record, media, signal, progress) {
     await atomic(file, words)
     return words
   } finally {
-    await fs.rm(dir, { recursive: true, force: true })
+    await removeFolder(dir)
   }
 }
 module.exports = { transcript }

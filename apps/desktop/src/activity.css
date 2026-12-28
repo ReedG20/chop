@@ -183,7 +183,7 @@
   gap: 4px 14px;
   margin-top: 12px;
   color: var(--muted);
-  font: 450 12px/18px system-ui;
+  font: 450 12px/18px var(--ui);
   font-variant-numeric: tabular-nums;
   user-select: none;
 }

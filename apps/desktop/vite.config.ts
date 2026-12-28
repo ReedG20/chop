@@ -30,6 +30,10 @@ export default defineConfig({
   base: "./",
   build: {
     rolldownOptions: {
+      input: {
+        index: resolve(import.meta.dirname, "index.html"),
+        settings: resolve(import.meta.dirname, "settings.html"),
+      },
       output: {
         codeSplitting: {
           groups: [

@@ -1,3 +1,4 @@
+import { fileManager } from "./platform"
 import { useState, useEffect, type ReactNode } from "react"
 import { Icon } from "./Icon"
 import { AgentControls } from "./AgentControls"
@@ -292,7 +293,7 @@ export function Reply({
             id && href && /^(?:\.\/)?[^./:?#][^:?#]*$/.test(href) ? (
               <button
                 className="output-link"
-                title="Show in Finder"
+                title={"Show in " + fileManager}
                 onClick={() =>
                   window.chop
                     .output(id, href)

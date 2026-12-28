@@ -4,15 +4,19 @@ const { randomUUID, createHash } = require("node:crypto")
 const { join, extname, dirname, isAbsolute } = require("node:path")
 const { execFile } = require("node:child_process")
 const { promisify } = require("node:util")
+const { windows, toolEnv, rename, inside } = require("./platform.cjs")
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 const mediaName = /^[a-f0-9]{64}\.[a-z0-9]{1,12}$/
 const hash = (text) => createHash("sha256").update(text).digest("hex")
+// Many Windows programs, FFmpeg included, stop at 260 characters. A media path
+// repeats these names and adds a 64-character hash, so keep them shorter there.
 const safe = (name) =>
   name
     .replace(/[^\p{L}\p{N} _-]/gu, " ")
     .trim()
-    .slice(0, 44) || "Untitled"
+    .slice(0, windows ? 24 : 44)
+    .trim() || "Untitled"
 const read = async (path) => JSON.parse(await fs.readFile(path, "utf8"))
 async function atomic(path, data) {
   const tmp = path + "." + randomUUID() + ".tmp"
@@ -22,7 +26,7 @@ async function atomic(path, data) {
       typeof data === "string" ? data : JSON.stringify(data, null, 2),
       { flag: "wx" }
     )
-    await fs.rename(tmp, path)
+    await rename(tmp, path)
   } finally {
     await fs.rm(tmp, { force: true })
   }
@@ -79,7 +83,7 @@ async function copyFolder(from, to) {
         return entry.isDirectory() || entry.isFile()
       },
     })
-    await fs.rename(temp, to)
+    await rename(temp, to)
   } finally {
     await fs.rm(temp, { recursive: true, force: true })
   }
@@ -99,10 +103,8 @@ async function probe(path) {
     ],
     {
       timeout: 30000,
-      env: {
-        ...process.env,
-        PATH: process.env.PATH + ":/opt/homebrew/bin:/usr/local/bin",
-      },
+      windowsHide: true,
+      env: toolEnv(),
     }
   )
   const data = JSON.parse(stdout)
@@ -563,11 +565,7 @@ class Projects {
     const affected = [...this.records].filter(
       ([, r]) => r.video.project === name
     )
-    if (
-      affected.some(
-        ([, r]) => !r.dir.startsWith(join(pool.dir, "Videos") + "/")
-      )
-    )
+    if (affected.some(([, r]) => !inside(join(pool.dir, "Videos"), r.dir)))
       throw Error("Inconsistent project folders")
     // Styles are separate library assets. Keep them usable even on removal.
     const resources = require("./resources.cjs")
@@ -1002,7 +1000,7 @@ class Projects {
         previous && previous.title === title && previous.project === project
           ? dir
           : join(parent, safe(title) + " - " + id)
-      if (dir !== target) await fs.rename(dir, target)
+      if (dir !== target) await rename(dir, target)
       const video = {
         ...meta,
         project,

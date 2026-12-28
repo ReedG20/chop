@@ -1,3 +1,4 @@
+import { device, fileManager, keyLabel, mac, primary, trash } from "./platform"
 import {
   actionFor,
   Keybindings,
@@ -168,8 +169,9 @@ export function App() {
         <div className="blank profile-error">
           <h2>Chop couldn’t open your drafts</h2>
           <p>
-            If another copy of Chop is running, quit it with ⌘Q. Then restart
-            this copy to load your drafts and settings.
+            If another copy of Chop is running,{" "}
+            {mac ? "quit it with ⌘Q" : "close it"}. Then restart this copy to
+            load your drafts and settings.
           </p>
           <button
             className="pill"
@@ -1179,7 +1181,9 @@ function Workspace({
         reason.includes("Missing folder")
           ? "An attached folder has moved or been deleted. Remove it, then attach it again."
           : reason.includes("ENOSPC")
-            ? "There isn’t enough space on this Mac to save the attached files."
+            ? "There isn’t enough space on this " +
+              device +
+              " to save the attached files."
             : "Couldn’t save this video. Check that the attached files are still available, then try again."
       )
       return false
@@ -1466,14 +1470,18 @@ function Workspace({
       { label: "Project Media", id: "media" },
       { label: "-" },
       { label: "Rename Project…", id: "rename", enabled: !locked },
-      { label: "Show in Finder", id: "show" },
+      { label: "Show in " + fileManager, id: "show" },
       { label: "-" },
       {
         label: hiddenProjects.has(name) ? "Restore Project" : "Archive Project",
         id: "archive",
         enabled: !locked,
       },
-      { label: "Move Project to Trash…", id: "trash", enabled: !locked },
+      {
+        label: "Move Project to " + trash + "…",
+        id: "trash",
+        enabled: !locked,
+      },
     ])
     if (choice === "archive") archiveProject(name, !hiddenProjects.has(name))
     if (choice === "new") startVideo(name)
@@ -1680,14 +1688,18 @@ function Workspace({
         children: projectOptions(v.project),
         enabled: !locked,
       },
-      { label: "Show in Finder", id: "show" },
+      { label: "Show in " + fileManager, id: "show" },
       { label: "-" },
       {
         label: hidden ? "Restore from Archive" : "Archive",
         id: "archive",
         enabled: !locked,
       },
-      { label: "Move Video to Trash…", id: "trash", enabled: !locked },
+      {
+        label: "Move Video to " + trash + "…",
+        id: "trash",
+        enabled: !locked,
+      },
     ])
     if (id) await videoAction(v, row, id)
   }
@@ -1932,7 +1944,7 @@ function Workspace({
           () => openTimeline(video),
           bindings.timeline
         )
-      add("Show video in Finder", Folder02Icon, action("show"))
+      add("Show video in " + fileManager, Folder02Icon, action("show"))
       if (!busy && !active(page)) {
         add("Rename video", Edit02Icon, action("rename"))
         add("Next episode", Add01Icon, action("episode"))
@@ -1943,7 +1955,7 @@ function Workspace({
           action("archive")
         )
         add(
-          "Move video to Trash…",
+          "Move video to " + trash + "…",
           Delete02Icon,
           action("trash"),
           undefined,
@@ -1966,7 +1978,7 @@ function Workspace({
         )
     }
     if (!task && project) {
-      add("Show project in Finder", Folder02Icon, async () =>
+      add("Show project in " + fileManager, Folder02Icon, async () =>
         warn(await window.chop.showProject(project))
       )
       if (!busy && !videos.some((v) => v.project === project && active(v.id))) {
@@ -1979,7 +1991,7 @@ function Workspace({
           renameProject({ name: project, row: "heading" })
         )
         add(
-          "Move project to Trash…",
+          "Move project to " + trash + "…",
           Delete02Icon,
           () =>
             confirmRemoval({ kind: "project", id: project, title: project }),
@@ -2057,7 +2069,7 @@ function Workspace({
     }
     function keys(e: KeyboardEvent) {
       if (e.isComposing || e.defaultPrevented) return
-      if (e.metaKey && e.key === ",") {
+      if (primary(e) && e.key === ",") {
         e.preventDefault()
         window.chop.openSettings()
         return
@@ -2280,7 +2292,7 @@ function Workspace({
           <header>
             <button
               aria-label="Toggle sidebar"
-              title={"Toggle sidebar (" + bindings.sidebar + ")"}
+              title={"Toggle sidebar (" + keyLabel(bindings.sidebar) + ")"}
               aria-expanded={sidebar}
               onClick={() => toggle(!sidebar)}
             >
@@ -2421,7 +2433,7 @@ function Workspace({
                 title={
                   (preview ? "Hide" : "Show") +
                   " preview (" +
-                  bindings.preview +
+                  keyLabel(bindings.preview) +
                   ")"
                 }
                 onClick={() => setPreview(!preview)}
@@ -2446,7 +2458,7 @@ function Workspace({
             >
               {creating && selection}
               <Icon icon={creating ? ChatIcon : Add01Icon} size={19} />
-              New video<kbd>{bindings.video}</kbd>
+              New video<kbd>{keyLabel(bindings.video)}</kbd>
             </button>
             <button
               className={page === "library" && !project ? "current" : ""}
@@ -2543,7 +2555,7 @@ function Workspace({
               </button>
               <button
                 className="bottom"
-                title={"Command palette (" + bindings.palette + ")"}
+                title={"Command palette (" + keyLabel(bindings.palette) + ")"}
                 aria-label="Command palette"
                 onClick={() => showCommands()}
               >
@@ -2569,7 +2581,7 @@ function Workspace({
                   <strong>
                     {removal.kind === "draft" ? "Discard" : "Move"} “
                     {removal.title}”
-                    {removal.kind !== "draft" ? " to Trash" : ""}?
+                    {removal.kind !== "draft" ? " to " + trash : ""}?
                   </strong>
                   <small>
                     {removal.kind === "project"
@@ -2585,7 +2597,7 @@ function Workspace({
                   Cancel
                 </button>
                 <button className="danger" disabled={busy} onClick={removeItem}>
-                  {removal.kind === "draft" ? "Discard" : "Move to Trash"}
+                  {removal.kind === "draft" ? "Discard" : "Move to " + trash}
                 </button>
               </div>
             )}
