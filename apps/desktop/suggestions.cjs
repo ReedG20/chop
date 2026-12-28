@@ -579,7 +579,7 @@ function registerSuggestions(handle, getLibrary, jobs, testing) {
       if (!record || jobs.has(id) || active.has(id))
         throw Error("Wait for this video to finish.")
       if (
-        !["codex", "claude"].includes(provider) ||
+        !["codex", "claude", "agy"].includes(provider) ||
         !/^([a-z0-9][a-z0-9._:/-]{0,119})?$/i.test(model) ||
         !/^[a-z]{0,12}$/.test(effort)
       )

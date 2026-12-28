@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
-import type { ModelSettings, Provider } from "./library"
-import { modelChoices, modelName } from "./modelChoices"
+import { isProvider, type ModelSettings, type Provider } from "./library"
+import { defaultEffortFor, modelChoices, modelName } from "./modelChoices"
 
 type Picks = Record<string, string>
 
@@ -14,29 +14,49 @@ function resolve(
   const model = get(modelKey)
   const models = catalog?.models ?? []
   const defaults = catalog?.[provider]
-  const automatic = provider === "claude" ? "Claude chooses" : "Codex chooses"
+  const automatic =
+    provider === "claude"
+      ? "Claude chooses"
+      : provider === "agy"
+        ? "Antigravity chooses"
+        : "Codex chooses"
   const claude = provider === "claude" ? (catalog?.claudeModels ?? []) : []
+  const agy = provider === "agy" ? (catalog?.agyModels ?? []) : []
   const known = claude.filter((m) => m.slug !== "default")
   const { choices, older } = modelChoices(
     provider === "codex"
       ? models.map((m) => m.slug)
-      : known.length
-        ? known.filter((m) => !m.older).map((m) => m.slug)
-        : ["opus", "sonnet", "haiku"],
+      : provider === "agy"
+        ? agy.map((m) => m.slug)
+        : known.length
+          ? known.filter((m) => !m.older).map((m) => m.slug)
+          : ["opus", "sonnet", "haiku"],
     known.some((m) => m.older && m.slug === model) ? "" : model
   )
   older.push(...known.filter((m) => m.older).map((m) => m.slug))
   // An alias follows the newest version. Say which one the CLI will run.
   const label = (id: string) => {
+    if (provider === "agy") {
+      const match = agy.find((m) => m.slug === id || m.label === id)
+      return match?.label || modelName(id)
+    }
     const slug = id.replace(/\[1m\]$/i, "")
     const resolved = claude.find((m) => m.slug === slug)?.resolved
     return modelName(resolved ? resolved + id.slice(slug.length) : id)
   }
   const defaultModel =
-    defaults?.model || claude.find((m) => m.slug === "default")?.resolved || ""
+    defaults?.model ||
+    (provider === "claude"
+      ? claude.find((m) => m.slug === "default")?.resolved
+      : "") ||
+    ""
   const effortKey = "effort." + provider + "." + model
   const selectedModel = models.find(
     (m) => m.slug === (model || defaults?.model)
+  )
+  const agyTarget = model || defaults?.model
+  const agyModel = agy.find(
+    (m) => m.slug === agyTarget || (m.label && m.label === agyTarget)
   )
   const claudeModel = claude.find((m) => m.slug === (model || defaultModel))
   const levels =
@@ -44,25 +64,37 @@ function resolve(
       ? claudeModel?.levels.length
         ? claudeModel.levels
         : ["low", "medium", "high", "xhigh", "max"]
-      : selectedModel?.levels.filter((l) =>
-          [
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max",
-            "ultra",
-            "persistent",
-            "none",
-          ].includes(l)
-        )
-  const options = levels?.length ? levels : ["low", "medium", "high", "xhigh"]
+      : provider === "agy"
+        ? agyModel
+          ? agyModel.levels
+          : ["low", "medium", "high", "xhigh", "max"]
+        : selectedModel?.levels.filter((l) =>
+            [
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra",
+              "persistent",
+              "none",
+            ].includes(l)
+          )
+  const options =
+    provider === "agy" && agyModel
+      ? agyModel.levels
+      : levels?.length
+        ? levels
+        : ["low", "medium", "high", "xhigh"]
   const preferred = get(effortKey)
   const effort = options.includes(preferred) ? preferred : ""
-  const configured =
-    defaults?.effort ||
-    (provider === "codex" ? selectedModel?.defaultEffort : "")
+  const configured = defaultEffortFor(
+    provider,
+    model,
+    defaults?.effort,
+    selectedModel?.defaultEffort
+  )
   const reasoning = {
     automatic,
     defaultModel: defaultModel && label(defaultModel),
@@ -107,7 +139,7 @@ export function useAgentSettings(
     setDefaults((old) => ({ ...old, [key]: value }))
   }
   const agent = get("agent")
-  const fallback = agent === "claude" || agent === "codex" ? agent : detected
+  const fallback = isProvider(agent) ? agent : detected
   const [threads, setThreads] = useState<Record<string, Picks>>(() =>
     JSON.parse(localStorage.getItem(storageKey) || "{}")
   )
@@ -115,10 +147,9 @@ export function useAgentSettings(
     localStorage.setItem(storageKey, JSON.stringify(threads))
   }, [storageKey, threads])
   const picks = threads[address] ?? {}
-  const provider =
-    picks.agent === "claude" || picks.agent === "codex"
-      ? picks.agent
-      : (previous ?? fallback)
+  const provider = isProvider(picks.agent)
+    ? picks.agent
+    : (previous ?? fallback)
   const current = resolve(
     catalog,
     provider,

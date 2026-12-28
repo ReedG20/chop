@@ -82,6 +82,31 @@ function context(video, resuming) {
     .join("\n\n")
 }
 
+// Attaching a folder grants reading it. A saved library can’t grant itself
+// access, so after a restart, and for characters rules can’t express, the
+// agent asks.
+function linkedFolderRules(provider, messages, links) {
+  if (provider === "claude")
+    return messages
+      .flatMap((m) => m.assets)
+      .filter((a) => links.has(a.linked) && !/[()*?[\]{}!\\]/.test(a.linked))
+      .map((a) => "Read(/" + a.linked + "/**)")
+  if (provider === "agy")
+    return messages
+      .flatMap((m) => m.assets)
+      .filter(
+        (a) => links.has(a.linked) && !/[()*?[\]{}!\\\r\n]/.test(a.linked)
+      )
+      .map((a) => "read_file(" + a.linked + ")")
+  return []
+}
+
+function shouldRetryAutoMode(error) {
+  return /--permission-mode|--mode|auto mode|approvalsReviewer|auto_review/i.test(
+    error || ""
+  )
+}
+
 function agents(handle, getLibrary, testing) {
   const jobs = new Map()
   // Each turn is a new CLI process, so carry "Allow for this thread" between
@@ -359,19 +384,9 @@ function agents(handle, getLibrary, testing) {
             provider === "claude"
               ? [
                   ...(allowed.get(thread.id) ?? []),
-                  // Attaching a folder grants reading it. A saved library
-                  // can’t grant itself access, so after a restart, and for
-                  // characters rules can’t express, the agent asks.
-                  ...sent
-                    .flatMap((m) => m.assets)
-                    .filter(
-                      (a) =>
-                        library.links.has(a.linked) &&
-                        !/[()*?[\]{}!\\]/.test(a.linked)
-                    )
-                    .map((a) => "Read(/" + a.linked + "/**)"),
+                  ...linkedFolderRules("claude", sent, library.links),
                 ]
-              : [],
+              : linkedFolderRules(provider, sent, library.links),
         }
         job.process = launch(request)
         update({ inputId: randomUUID() })
@@ -381,7 +396,7 @@ function agents(handle, getLibrary, testing) {
           job.mode === "auto" &&
           !job.cancelled &&
           !job.state.text &&
-          /--permission-mode|approvalsReviewer|auto_review/.test(result.error)
+          shouldRetryAutoMode(result.error)
         ) {
           await job.delivery?.catch(() => {})
           job.process = launch({ ...request, mode: "edit" })
@@ -571,17 +586,19 @@ function agents(handle, getLibrary, testing) {
       const levels =
         provider === "claude"
           ? ["low", "medium", "high", "xhigh", "max"]
-          : [
-              "none",
-              "minimal",
-              "low",
-              "medium",
-              "high",
-              "xhigh",
-              "max",
-              "ultra",
-              "persistent",
-            ]
+          : provider === "agy"
+            ? ["none", "low", "medium", "high", "xhigh", "max"]
+            : [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra",
+                "persistent",
+              ]
       if (effort !== "" && !levels.includes(effort))
         throw Error("Invalid reasoning effort")
       if (
@@ -595,7 +612,7 @@ function agents(handle, getLibrary, testing) {
       const record = library.records.get(id)
       const thread = record && threadFor(record.video, threadId)
       if (
-        !["codex", "claude"].includes(provider) ||
+        !["codex", "claude", "agy"].includes(provider) ||
         !thread?.messages.length ||
         jobs.has(id) ||
         thread.messages.at(-1)?.role === "assistant"
@@ -631,4 +648,4 @@ function agents(handle, getLibrary, testing) {
   })
   return jobs
 }
-module.exports = { agents }
+module.exports = { agents, linkedFolderRules, shouldRetryAutoMode }

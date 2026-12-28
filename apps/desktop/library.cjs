@@ -319,16 +319,39 @@ function register(testing, shareExports) {
             defaultEffort: "",
           })),
         ],
+        agyModels: [
+          {
+            slug: "gemini-4-neon",
+            label: "Gemini Neon",
+            levels: ["low", "medium", "high", "xhigh"],
+          },
+          {
+            slug: "gemini-4-hydrogen",
+            label: "Gemini Hydrogen",
+            levels: ["low", "medium", "high", "xhigh"],
+          },
+          {
+            slug: "gemini-pro-orchestrator-neon",
+            label: "Orchestrator (Neon)",
+            levels: [],
+          },
+        ],
         codex: { model: "fixture-model", effort: "high" },
         claude: { model: "", effort: "" },
+        agy: { model: "Gemini Neon", effort: "low" },
       }
-    const { modelSettings, claudeModels } = require("./model-settings.cjs")
+    const {
+      modelSettings,
+      claudeModels,
+      agyModels,
+    } = require("./model-settings.cjs")
     const home = app.getPath("home")
-    const [settings, claude] = await Promise.all([
+    const [settings, claude, agy] = await Promise.all([
       modelSettings(home),
       claudeModels(home),
+      agyModels(home),
     ])
-    return { ...settings, claudeModels: claude }
+    return { ...settings, claudeModels: claude, agyModels: agy }
   }
   // Asking the CLI can take a moment. Don't hold up saves behind it.
   handle("models", models, true)
@@ -413,33 +436,35 @@ function register(testing, shareExports) {
   ipcMain.handle("chop:authStatus", async (event, agent) => {
     if (
       event.senderFrame !== event.sender.mainFrame ||
-      !["Codex", "Claude Code"].includes(agent)
+      !["Codex", "Claude Code", "Antigravity"].includes(agent)
     )
       return "Unavailable"
     if (testing) return "Signed in"
-    const codex = agent === "Codex"
+    const commands = {
+      Codex: ["codex", ["login", "status"]],
+      "Claude Code": ["claude", ["auth", "status", "--json"]],
+      Antigravity: ["agy", ["login", "--status"]],
+    }
+    const [command, args] = commands[agent]
     try {
       const { stdout } = await require("node:util").promisify(
         require("node:child_process").execFile
-      )(
-        codex ? "codex" : "claude",
-        codex ? ["login", "status"] : ["auth", "status", "--json"],
-        {
-          cwd: app.getPath("home"),
-          timeout: 7000,
-          env: {
-            ...process.env,
-            PATH: [
-              process.env.PATH,
-              join(app.getPath("home"), ".local/bin"),
-              join(app.getPath("home"), ".bun/bin"),
-              "/opt/homebrew/bin",
-              "/usr/local/bin",
-            ].join(":"),
-          },
-        }
-      )
-      return codex || JSON.parse(stdout).loggedIn ? "Signed in" : "Sign in"
+      )(command, args, {
+        cwd: app.getPath("home"),
+        timeout: 7000,
+        env: {
+          ...process.env,
+          PATH: [
+            process.env.PATH,
+            join(app.getPath("home"), ".local/bin"),
+            join(app.getPath("home"), ".bun/bin"),
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+          ].join(":"),
+        },
+      })
+      if (agent === "Codex" || agent === "Antigravity") return "Signed in"
+      return JSON.parse(stdout).loggedIn ? "Signed in" : "Sign in"
     } catch (e) {
       return e.code === 1 ? "Sign in" : "Check in Terminal"
     }
@@ -457,6 +482,7 @@ function register(testing, shareExports) {
     return {
       Codex: has("codex"),
       "Claude Code": has("claude"),
+      Antigravity: has("agy"),
       Whisper: has("whisper-cli"),
       FFmpeg: has("ffmpeg"),
       FFprobe: has("ffprobe"),

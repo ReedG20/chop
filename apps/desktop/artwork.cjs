@@ -19,7 +19,7 @@ function registerArtwork(handle, getLibrary, testing) {
       if (
         event.senderFrame !== event.sender.mainFrame ||
         active.has(id) ||
-        !["codex", "claude"].includes(provider) ||
+        !["codex", "claude", "agy"].includes(provider) ||
         !/^([a-z0-9][a-z0-9._:/-]{0,119})?$/i.test(model) ||
         !/^[a-z]{0,12}$/.test(effort)
       )

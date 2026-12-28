@@ -172,7 +172,7 @@ main > .task-page:has(.guide) {
   background: light-dark(white, #464649);
   box-shadow: 0 1px 4px #0002;
 }
-.agent-tabs button:last-child svg {
+.agent-tabs button[data-agent="claude"] svg {
   color: light-dark(#be542e, #ef966b);
 }
 .guide-checks section {
