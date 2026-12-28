@@ -3,6 +3,9 @@ import type { ModelSettings, Provider } from "./library"
 import { modelChoices, modelName } from "./modelChoices"
 
 type Picks = Record<string, string>
+const providers = ["codex", "claude", "opencode"] as const
+const isProvider = (value: string): value is Provider =>
+  (providers as readonly string[]).includes(value)
 
 function resolve(
   catalog: ModelSettings | undefined,
@@ -14,15 +17,24 @@ function resolve(
   const model = get(modelKey)
   const models = catalog?.models ?? []
   const defaults = catalog?.[provider]
-  const automatic = provider === "claude" ? "Claude chooses" : "Codex chooses"
+  const automatic =
+    provider === "claude"
+      ? "Claude chooses"
+      : provider === "opencode"
+        ? "OpenCode chooses"
+        : "Codex chooses"
   const claude = provider === "claude" ? (catalog?.claudeModels ?? []) : []
+  const opencode =
+    provider === "opencode" ? (catalog?.opencodeModels ?? []) : []
   const known = claude.filter((m) => m.slug !== "default")
   const { choices, older } = modelChoices(
     provider === "codex"
       ? models.map((m) => m.slug)
-      : known.length
-        ? known.filter((m) => !m.older).map((m) => m.slug)
-        : ["opus", "sonnet", "haiku"],
+      : provider === "opencode"
+        ? opencode.map((m) => m.slug)
+        : known.length
+          ? known.filter((m) => !m.older).map((m) => m.slug)
+          : ["opus", "sonnet", "haiku"],
     known.some((m) => m.older && m.slug === model) ? "" : model
   )
   older.push(...known.filter((m) => m.older).map((m) => m.slug))
@@ -33,9 +45,16 @@ function resolve(
     return modelName(resolved ? resolved + id.slice(slug.length) : id)
   }
   const defaultModel =
-    defaults?.model || claude.find((m) => m.slug === "default")?.resolved || ""
+    defaults?.model ||
+    (provider === "claude"
+      ? claude.find((m) => m.slug === "default")?.resolved
+      : "") ||
+    ""
   const effortKey = "effort." + provider + "." + model
   const selectedModel = models.find(
+    (m) => m.slug === (model || defaults?.model)
+  )
+  const opencodeModel = opencode.find(
     (m) => m.slug === (model || defaults?.model)
   )
   const claudeModel = claude.find((m) => m.slug === (model || defaultModel))
@@ -44,19 +63,23 @@ function resolve(
       ? claudeModel?.levels.length
         ? claudeModel.levels
         : ["low", "medium", "high", "xhigh", "max"]
-      : selectedModel?.levels.filter((l) =>
-          [
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max",
-            "ultra",
-            "persistent",
-            "none",
-          ].includes(l)
-        )
+      : provider === "opencode"
+        ? opencodeModel?.levels.length
+          ? opencodeModel.levels
+          : ["low", "medium", "high", "max"]
+        : selectedModel?.levels.filter((l) =>
+            [
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra",
+              "persistent",
+              "none",
+            ].includes(l)
+          )
   const options = levels?.length ? levels : ["low", "medium", "high", "xhigh"]
   const preferred = get(effortKey)
   const effort = options.includes(preferred) ? preferred : ""
@@ -107,7 +130,7 @@ export function useAgentSettings(
     setDefaults((old) => ({ ...old, [key]: value }))
   }
   const agent = get("agent")
-  const fallback = agent === "claude" || agent === "codex" ? agent : detected
+  const fallback = isProvider(agent) ? agent : detected
   const [threads, setThreads] = useState<Record<string, Picks>>(() =>
     JSON.parse(localStorage.getItem(storageKey) || "{}")
   )
@@ -115,10 +138,9 @@ export function useAgentSettings(
     localStorage.setItem(storageKey, JSON.stringify(threads))
   }, [storageKey, threads])
   const picks = threads[address] ?? {}
-  const provider =
-    picks.agent === "claude" || picks.agent === "codex"
-      ? picks.agent
-      : (previous ?? fallback)
+  const provider = isProvider(picks.agent)
+    ? picks.agent
+    : (previous ?? fallback)
   const current = resolve(
     catalog,
     provider,

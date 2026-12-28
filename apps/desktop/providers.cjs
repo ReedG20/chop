@@ -38,7 +38,7 @@ function taskFor(tool, input, media) {
   const source = [...media].find(
     ([key]) => path.endsWith(key) || command.includes(key)
   )?.[1]
-  if (tool === "Bash" || tool === "commandExecution") {
+  if (tool === "Bash" || tool === "commandExecution" || tool === "shell") {
     const actions = [
       [
         /\bhyperframes\s+transcribe\b|\bwhisper(?:-cli)?\b/,
@@ -65,7 +65,17 @@ function taskFor(tool, input, media) {
       source,
     ]
   }
-  if (["Write", "Edit", "MultiEdit", "fileChange"].includes(tool)) {
+  if (
+    [
+      "Write",
+      "Edit",
+      "MultiEdit",
+      "fileChange",
+      "edit",
+      "write",
+      "patch",
+    ].includes(tool)
+  ) {
     const paths =
       tool === "fileChange"
         ? input.changes?.map((change) => change.path) || []
@@ -74,9 +84,11 @@ function taskFor(tool, input, media) {
       return ["Updating the composition"]
     if (paths.some((path) => /\.(srt|vtt)$/i.test(path)))
       return ["Editing captions"]
-    return [tool === "Write" ? "Writing a file" : "Editing files"]
+    return [
+      tool === "Write" || tool === "write" ? "Writing a file" : "Editing files",
+    ]
   }
-  if (tool === "Read") {
+  if (tool === "Read" || tool === "read") {
     if (/(^|\/)index\.html$/i.test(path)) return ["Reading the composition"]
     if (/\.(srt|vtt)$/i.test(path) || path.includes("Transcripts/"))
       return ["Reading captions"]
@@ -112,6 +124,15 @@ function taskFor(tool, input, media) {
     Agent: "Delegating work",
     TodoWrite: "Updating the plan",
     AskUserQuestion: "Asking a question",
+    glob: "Finding files",
+    grep: "Searching files",
+    list: "Listing files",
+    webfetch: "Reading a web page",
+    websearch: "Searching the web",
+    todowrite: "Updating the plan",
+    todoread: "Reading the plan",
+    task: "Delegating work",
+    subagent: "Delegating work",
   }
   return [Object.hasOwn(labels, tool) ? labels[tool] : "Using a tool", source]
 }
@@ -865,6 +886,122 @@ function claude({
   }
 }
 
+// OpenCode's headless JSON stream. A turn is a series of steps; text parts
+// are complete when sent, tools arrive once their state is final, and a
+// step with reason "stop" ends the turn. There is no mid-turn steering.
+function opencode({ log, workers, finish, update }) {
+  let session
+  const parts = new Map()
+  const order = []
+  const reply = () =>
+    order
+      .map((id) => parts.get(id))
+      .filter(Boolean)
+      .join("\n\n")
+  return {
+    start() {},
+    stop() {},
+    closed() {},
+    receive(m) {
+      if (!m || typeof m !== "object") return
+      if (m.sessionID) session = m.sessionID
+      if (m.type === "step_start") {
+        update({ activity: "Reading your request" })
+        return
+      }
+      if (m.type === "reasoning") {
+        update({ activity: "Thinking" })
+        return
+      }
+      if (m.type === "text") {
+        const part = m.part || {}
+        const id = part.id || "text-" + order.length
+        if (!parts.has(id)) order.push(id)
+        parts.set(id, String(part.text || ""))
+        update({ text: reply(), activity: "Responding" })
+        return
+      }
+      if (m.type === "tool_use") {
+        const part = m.part || {}
+        const id = part.id || part.partID
+        const state = part.state || {}
+        if (!id) return
+        const input = state.input || {}
+        log.start(id, part.tool, input)
+        const failed =
+          ["error", "failed", "cancelled", "denied"].includes(state.status) ||
+          Number(state.exitCode) > 0
+        log.end(id, failed)
+        if (part.tool === "task" || part.tool === "subagent")
+          workers.track(
+            id,
+            failed ? "failed" : "completed",
+            state.title || input.description
+          )
+        return
+      }
+      if (m.type === "step_finish") {
+        const part = m.part || {}
+        const tokens = part.tokens
+        if (tokens) {
+          const total =
+            (tokens.input || 0) +
+            (tokens.output || 0) +
+            (tokens.cache?.read || 0) +
+            (tokens.cache?.write || 0)
+          if (total) update({ tokens: total })
+        }
+        if (part.reason === "stop") finish(null, reply(), session)
+        else if (part.reason === "error")
+          finish(
+            part.error?.message ||
+              m.error?.message ||
+              "OpenCode could not complete the turn."
+          )
+        return
+      }
+      if (m.type === "error")
+        finish(m.error?.message || "OpenCode could not complete the turn.")
+    },
+  }
+}
+
+// OpenCode 2 applies permission rules from its process only in standalone
+// mode. Deny rules fence read-only and quiet turns; normal modes rely on
+// --auto, which approves asks without overriding the user's own denies.
+function opencodePolicy({ light, mode }) {
+  if (light)
+    return { permissions: [{ action: "*", resource: "*", effect: "deny" }] }
+  const denied = {
+    ask: [
+      "edit",
+      "shell",
+      "subagent",
+      "external_directory",
+      "webfetch",
+      "websearch",
+      "execute",
+    ],
+    quiet: [
+      "shell",
+      "subagent",
+      "external_directory",
+      "webfetch",
+      "websearch",
+      "execute",
+    ],
+  }[mode]
+  return denied?.length
+    ? {
+        permissions: denied.map((action) => ({
+          action,
+          resource: "*",
+          effect: "deny",
+        })),
+      }
+    : undefined
+}
+
 function launch({
   guidance = instructions,
   interactive = true,
@@ -885,53 +1022,68 @@ function launch({
   allowed = [],
 }) {
   const isCodex = provider === "codex"
+  const isOpencode = provider === "opencode"
+  const policy = isOpencode ? opencodePolicy({ light, mode }) : undefined
   const roots = mode === "ask" ? [] : writableRoots
+  const opencodeModel =
+    model && effort && !model.includes("#") ? model + "#" + effort : model
   const args = isCodex
     ? ["app-server"]
-    : [
-        "-p",
-        ...(effort ? ["--effort", effort] : []),
-        ...(model ? ["--model", model] : []),
-        ...(interactive
-          ? [
-              "--agents",
-              JSON.stringify({
-                "chop-editor": {
-                  description:
-                    "Edit a single video or prepare a section of a larger video in parallel.",
-                  prompt:
-                    editing +
-                    " Follow the parent's assignment. Only touch the specific output files assigned to you. For a section, leave index.html to the parent and return the local files and timings for integration.",
-                },
-              }),
-            ]
-          : []),
-        ...(light
-          ? [
-              "--tools",
-              "",
-              "--strict-mcp-config",
-              "--no-session-persistence",
-              "--settings",
-              JSON.stringify({ disableAllHooks: true }),
-            ]
-          : []),
-        ...(roots.length ? ["--add-dir", ...roots] : []),
-        "--verbose",
-        "--input-format",
-        "stream-json",
-        "--output-format",
-        "stream-json",
-        "--include-partial-messages",
-        "--permission-mode",
-        claudeModes[mode] ?? claudeModes.edit,
-        ...(allowed.length ? ["--allowedTools", ...allowed] : []),
-        "--permission-prompt-tool",
-        "stdio",
-        "--append-system-prompt",
-        guidance,
-        ...(session ? ["--resume", session] : []),
-      ]
+    : isOpencode
+      ? [
+          "run",
+          "--format",
+          "json",
+          ...(policy ? ["--standalone"] : []),
+          ...(session ? ["--session", session] : []),
+          ...(model ? ["--model", opencodeModel] : []),
+          ...(mode === "ask" || mode === "quiet" || light ? [] : ["--auto"]),
+          guidance + "\n\n" + prompt,
+        ]
+      : [
+          "-p",
+          ...(effort ? ["--effort", effort] : []),
+          ...(model ? ["--model", model] : []),
+          ...(interactive
+            ? [
+                "--agents",
+                JSON.stringify({
+                  "chop-editor": {
+                    description:
+                      "Edit a single video or prepare a section of a larger video in parallel.",
+                    prompt:
+                      editing +
+                      " Follow the parent's assignment. Only touch the specific output files assigned to you. For a section, leave index.html to the parent and return the local files and timings for integration.",
+                  },
+                }),
+              ]
+            : []),
+          ...(light
+            ? [
+                "--tools",
+                "",
+                "--strict-mcp-config",
+                "--no-session-persistence",
+                "--settings",
+                JSON.stringify({ disableAllHooks: true }),
+              ]
+            : []),
+          ...(roots.length ? ["--add-dir", ...roots] : []),
+          "--verbose",
+          "--input-format",
+          "stream-json",
+          "--output-format",
+          "stream-json",
+          "--include-partial-messages",
+          "--permission-mode",
+          claudeModes[mode] ?? claudeModes.edit,
+          ...(allowed.length ? ["--allowedTools", ...allowed] : []),
+          "--permission-prompt-tool",
+          "stdio",
+          "--append-system-prompt",
+          guidance,
+          ...(session ? ["--resume", session] : []),
+        ]
   const env = {
     ...process.env,
     PATH: [
@@ -944,6 +1096,7 @@ function launch({
   }
   delete env.ELECTRON_RUN_AS_NODE
   delete env.CLAUDECODE
+  if (policy) env.OPENCODE_CONFIG_CONTENT = JSON.stringify(policy)
   const child = testing
     ? spawn(
         process.execPath,
@@ -1015,13 +1168,13 @@ function launch({
       timer = setTimeout(
         () =>
           finish(
-            (isCodex ? "Codex" : "Claude Code") +
+            (isCodex ? "Codex" : isOpencode ? "OpenCode" : "Claude Code") +
               " stopped responding. No updates for 3 minutes. Your message is saved."
           ),
         180000
       )
   }
-  const protocol = (isCodex ? codex : claude)({
+  const protocol = (isCodex ? codex : isOpencode ? opencode : claude)({
     guidance,
     light,
     log,

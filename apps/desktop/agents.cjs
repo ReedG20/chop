@@ -571,17 +571,19 @@ function agents(handle, getLibrary, testing) {
       const levels =
         provider === "claude"
           ? ["low", "medium", "high", "xhigh", "max"]
-          : [
-              "none",
-              "minimal",
-              "low",
-              "medium",
-              "high",
-              "xhigh",
-              "max",
-              "ultra",
-              "persistent",
-            ]
+          : provider === "opencode"
+            ? ["low", "medium", "high", "max"]
+            : [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra",
+                "persistent",
+              ]
       if (effort !== "" && !levels.includes(effort))
         throw Error("Invalid reasoning effort")
       if (
@@ -595,7 +597,7 @@ function agents(handle, getLibrary, testing) {
       const record = library.records.get(id)
       const thread = record && threadFor(record.video, threadId)
       if (
-        !["codex", "claude"].includes(provider) ||
+        !["codex", "claude", "opencode"].includes(provider) ||
         !thread?.messages.length ||
         jobs.has(id) ||
         thread.messages.at(-1)?.role === "assistant"

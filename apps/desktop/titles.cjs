@@ -46,8 +46,17 @@ const promptFor = (thread) =>
 
 // Naming a thread is a small job. Use the fastest model the CLI offers and
 // fall back to the CLI's own default when none is recognizable.
-function fastModel(provider, codexModels) {
+function fastModel(provider, codexModels, opencodeModels = []) {
   if (provider === "claude") return "haiku"
+  if (provider === "opencode")
+    return (
+      opencodeModels
+        .map((m) => m.slug)
+        .filter((slug) =>
+          /-(?:luna|mini|nano|flash|haiku|free)\b|free$/.test(slug)
+        )
+        .sort((a, b) => a.length - b.length)[0] || ""
+    )
   return (
     codexModels
       .map((m) => m.slug)
@@ -67,7 +76,7 @@ function registerTitles({ enqueue, getLibrary, models, testing }) {
     if (
       event.senderFrame !== event.sender.mainFrame ||
       !source?.messages.length ||
-      !["codex", "claude"].includes(provider) ||
+      !["codex", "claude", "opencode"].includes(provider) ||
       active.has(threadId)
     )
       return false
@@ -78,12 +87,15 @@ function registerTitles({ enqueue, getLibrary, models, testing }) {
     let cwd, timer
     try {
       cwd = await fs.mkdtemp(join(app.getPath("temp"), "chop-title-"))
+      const catalog = testing ? undefined : await models()
       const job = launch({
         provider,
         mode: "ask",
         interactive: false,
         light: true,
-        model: testing ? "" : fastModel(provider, (await models()).models),
+        model: catalog
+          ? fastModel(provider, catalog.models, catalog.opencodeModels)
+          : "",
         effort: "low",
         testing,
         cwd,

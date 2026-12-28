@@ -6,7 +6,7 @@ import { keymap } from "prosemirror-keymap"
 import { baseKeymap } from "prosemirror-commands"
 import { history, undo, redo, closeHistory } from "prosemirror-history"
 import { ChatIcon, Film01Icon, Folder01Icon } from "@hugeicons/core-free-icons"
-import type { MenuItem, Progress } from "./library"
+import type { MenuItem, Progress, Provider } from "./library"
 
 export const scopeIcons = {
   video: Film01Icon,
@@ -73,7 +73,7 @@ export type Message = {
   limits?: string
   resolvedModel?: string
   role?: "assistant" | "user"
-  provider?: "codex" | "claude"
+  provider?: Provider
   text: string
   assets: Asset[]
 }

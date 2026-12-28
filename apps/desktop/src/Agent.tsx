@@ -15,7 +15,12 @@ import remarkGfm from "remark-gfm"
 import { WebLink } from "./WebLink"
 import { modelName } from "./modelChoices"
 import type { MenuItem, PlanLimit, Progress, Provider } from "./library"
-export const names = { codex: "Codex", claude: "Claude Code" }
+export const names = {
+  codex: "Codex",
+  claude: "Claude Code",
+  opencode: "OpenCode",
+}
+const providers = ["codex", "claude", "opencode"] as const
 export type Reasoning = {
   defaultModel: string
   defaultEffort: string
@@ -64,7 +69,7 @@ export function ProviderPicker({
       key: "agent",
       title: "Agent",
       value: names[provider],
-      options: (["codex", "claude"] as const).map((p) => ({
+      options: providers.map((p) => ({
         id: "agent:" + p,
         label: names[p],
         checked: p === provider,
@@ -116,8 +121,11 @@ export function ProviderPicker({
         ])
     const selected = await window.chop.menu(options)
     if (!selected || !button.isConnected || button.disabled) return
-    if (selected === "agent:codex") choose("codex")
-    if (selected === "agent:claude") choose("claude")
+    if (selected.startsWith("agent:")) {
+      const choice = selected.slice(6)
+      if (providers.includes(choice as (typeof providers)[number]))
+        choose(choice as Provider)
+    }
     if (selected.startsWith("model:")) pickModel(selected.slice(6))
     if (selected.startsWith("effort:")) reasoning.pick(selected.slice(7))
   }

@@ -39,6 +39,7 @@ function start(t, provider, options = {}) {
   }
   return {
     args: spawn.mock.calls[0].arguments[1],
+    env: spawn.mock.calls[0].arguments[2]?.env ?? {},
     job,
     send,
     updates,
@@ -519,4 +520,145 @@ test("Claude versions that can't confirm a message leave it with the user", asyn
   })
   assert.equal(await steer, false)
   assert.equal((await other.job.result).text, "Finished")
+})
+
+test("OpenCode runs headless JSON turns with model variants and mode permissions", (t) => {
+  const ask = start(t, "opencode", {
+    mode: "ask",
+    model: "opencode-go/deepseek-v4.1-flash",
+    effort: "high",
+  })
+  assert.deepEqual(ask.args.slice(0, 2), ["run", "--format"])
+  assert.equal(ask.args[ask.args.indexOf("--format") + 1], "json")
+  assert.ok(ask.args.includes("--standalone"))
+  assert.equal(
+    ask.args[ask.args.indexOf("--model") + 1],
+    "opencode-go/deepseek-v4.1-flash#high"
+  )
+  assert.ok(!ask.args.includes("--auto"))
+  assert.match(ask.args.at(-1), /Edit these clips$/)
+  const askPolicy = JSON.parse(ask.env.OPENCODE_CONFIG_CONTENT)
+  assert.deepEqual(
+    askPolicy.permissions.map((rule) => rule.action),
+    [
+      "edit",
+      "shell",
+      "subagent",
+      "external_directory",
+      "webfetch",
+      "websearch",
+      "execute",
+    ]
+  )
+  assert.ok(askPolicy.permissions.every((rule) => rule.effect === "deny"))
+
+  const quiet = start((t.mock.restoreAll(), t), "opencode", { mode: "quiet" })
+  const quietPolicy = JSON.parse(quiet.env.OPENCODE_CONFIG_CONTENT)
+  assert.deepEqual(
+    quietPolicy.permissions.map((rule) => rule.action),
+    [
+      "shell",
+      "subagent",
+      "external_directory",
+      "webfetch",
+      "websearch",
+      "execute",
+    ]
+  )
+  assert.ok(!quiet.args.includes("--auto"))
+
+  const edit = start((t.mock.restoreAll(), t), "opencode", { mode: "edit" })
+  assert.ok(edit.args.includes("--auto"))
+  assert.ok(!edit.args.includes("--standalone"))
+  assert.doesNotMatch(edit.env.OPENCODE_CONFIG_CONTENT || "", /deny/)
+
+  const light = start((t.mock.restoreAll(), t), "opencode", {
+    mode: "ask",
+    light: true,
+  })
+  assert.deepEqual(JSON.parse(light.env.OPENCODE_CONFIG_CONTENT), {
+    permissions: [{ action: "*", resource: "*", effect: "deny" }],
+  })
+  assert.ok(!light.args.includes("--auto"))
+})
+
+test("OpenCode resumes sessions and reports text, tools, tokens and errors", async (t) => {
+  const { args, send, updates, job } = start(t, "opencode", {
+    session: "ses_parent",
+  })
+  assert.equal(args[args.indexOf("--session") + 1], "ses_parent")
+  assert.ok(args.includes("--auto"))
+  send({
+    type: "step_start",
+    sessionID: "ses_parent",
+    part: { id: "s1", type: "step-start" },
+  })
+  send({
+    type: "tool_use",
+    sessionID: "ses_parent",
+    part: {
+      id: "call-1",
+      partID: "prt-1",
+      type: "tool",
+      tool: "shell",
+      state: {
+        status: "completed",
+        input: { command: "ffmpeg -i a.mp4 out.mp4" },
+      },
+    },
+  })
+  send({
+    type: "tool_use",
+    sessionID: "ses_parent",
+    part: {
+      id: "call-2",
+      type: "tool",
+      tool: "read",
+      state: { status: "completed", input: { path: "index.html" } },
+    },
+  })
+  send({
+    type: "text",
+    sessionID: "ses_parent",
+    part: { id: "t1", type: "text", text: "First paragraph." },
+  })
+  send({
+    type: "text",
+    sessionID: "ses_parent",
+    part: { id: "t2", type: "text", text: "Second paragraph." },
+  })
+  send({
+    type: "step_finish",
+    sessionID: "ses_parent",
+    part: {
+      reason: "stop",
+      tokens: {
+        input: 100,
+        output: 20,
+        reasoning: 5,
+        cache: { read: 50, write: 5 },
+      },
+    },
+  })
+  assert.deepEqual(await job.result, {
+    text: "First paragraph.\n\nSecond paragraph.",
+    session: "ses_parent",
+  })
+  assert.deepEqual(
+    updates.findLast((u) => u.steps)?.steps.map((s) => s.label),
+    ["Running FFmpeg", "Reading the composition"]
+  )
+  assert.equal(updates.find((u) => u.tokens)?.tokens, 175)
+  assert.doesNotMatch(JSON.stringify(updates), /ses_parent/)
+
+  const failure = start((t.mock.restoreAll(), t), "opencode")
+  failure.send({
+    type: "error",
+    sessionID: "ses_parent",
+    error: { type: "provider.auth", message: "API key required" },
+  })
+  assert.deepEqual(await failure.job.result, { error: "API key required" })
+
+  const queued = start((t.mock.restoreAll(), t), "opencode")
+  assert.equal(await queued.job.steer("More"), false)
 })

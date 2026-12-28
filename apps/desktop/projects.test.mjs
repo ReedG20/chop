@@ -443,6 +443,7 @@ test("model labels use profile, cache and Claude preferences without exposing ot
   assert.deepEqual(await modelSettings(root, env), {
     codex: { model: "cut", effort: "high" },
     claude: { model: "sonnet", effort: "low" },
+    opencode: { model: "", effort: "" },
     models: [{ slug: "cut", levels: ["high"], defaultEffort: "medium" }],
   })
   await fs.writeFile(join(root, "config.toml"), "invalid")
