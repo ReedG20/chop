@@ -139,6 +139,42 @@ try {
   await expect(output).toHaveText("Brand ZIP")
   await output.click()
   await expect(p.locator(".reply [role=status]")).toHaveCount(0)
+  const reply = p.locator(".messages .answer .reply").last()
+  const table = reply.getByRole("table")
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "Time",
+    "Shot",
+    "Description",
+    "Audio",
+    "Caption",
+    "Notes",
+  ])
+  await expect(table.getByRole("row")).toHaveCount(3)
+  await expect(table.locator("td strong")).toHaveText("Opening")
+  await expect(table.locator("td code")).toContainText("exports/kyoto")
+  await expect(reply).not.toContainText("|")
+  await expect(reply.locator("del")).toHaveCount(0)
+  await expect(reply).toContainText("Questions go to hello@example.com.")
+  await expect(reply).not.toContainText("mailto:")
+  for (const theme of ["light", "dark"]) {
+    await setTheme(app, p, theme)
+    if (process.env.CHOP_SHOTS) {
+      await p.waitForTimeout(450)
+      await p.screenshot({
+        path: join(process.env.CHOP_SHOTS, "reply-table-" + theme + ".png"),
+        scale: "css",
+      })
+    }
+  }
+  // A wide table scrolls by itself, by keyboard too, not with the thread.
+  const scroller = reply.locator(".reply-table")
+  const fits = (el) => el.scrollWidth <= el.clientWidth
+  expect(await scroller.evaluate(fits)).toBe(false)
+  expect(await p.locator(".messages").evaluate(fits)).toBe(true)
+  await scroller.focus()
+  await key("ArrowRight")
+  await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).not.toBe(0)
+  await scroller.evaluate((el) => (el.scrollLeft = 0))
   await expect(p.getByText(/couldn’t be timed/)).toHaveCount(0)
   await expect(cards).toHaveCount(0)
   rmSync(zip)
@@ -151,6 +187,7 @@ try {
   ])
   await p.reload()
   await button("Check brand inputs").click()
+  await expect(table).toBeVisible()
   await button("View Brand Kit").click()
   await expect(
     p.getByRole("region", { name: "Attachment details" })

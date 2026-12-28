@@ -239,7 +239,16 @@ function respond(text) {
     assert.equal(extra.kind, "folder")
     assert(fs.statSync(extra.file + "/Empty").isDirectory())
     assert.equal(fs.readFileSync(extra.file + "/notes.md", "utf8"), "notes")
-    brandReply = "Read brand inputs. [Brand ZIP](" + zip.file + ")"
+    brandReply = [
+      "Read brand inputs in ~5s to ~10s. [Brand ZIP](" + zip.file + ")",
+      "",
+      "Questions go to hello@example.com.",
+      "",
+      "| Time | Shot | Description | Audio | Caption | Notes |",
+      "|---:|---|---|---|---|---|",
+      "| 0:00 | **Opening** | A slow walk through the garden | Birdsong | `exports/kyoto_garden_walk_opening_captions_vertical_1080x1920_final.mp4` | Hold for two beats |",
+      "| 0:04 | Walkway | Lanterns along the wooden path | Footsteps | | Match the brand colors |",
+    ].join("\n")
     assert.equal(zip.kind, "file")
     assert.equal(
       require("node:child_process").execFileSync(
